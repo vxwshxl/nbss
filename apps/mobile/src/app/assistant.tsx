@@ -215,7 +215,9 @@ export default function AssistantScreen() {
         ref={scroll}
         style={styles.thread}
         contentContainerStyle={empty ? styles.emptyWrap : styles.list}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+        // Straight to the end while a reply streams in: a burst of animated scrolls, each
+        // cut short by the next, could leave the last lines under the composer.
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: !busy })}
         keyboardShouldPersistTaps="handled"
       >
         {empty ? (
@@ -315,9 +317,10 @@ function Message({ m }: { m: Msg }) {
                 </Text>
               </View>
               {(open || thinking) && (
-                <Text variant="caption" tone="muted" style={styles.reasonText} numberOfLines={thinking ? 8 : undefined}>
-                  {m.reasoning}
-                </Text>
+                <View style={styles.reasonText}>
+                  {/* While it streams, only the latest of it (from a line's start); all of it once opened. */}
+                  <Markdown size="small">{thinking ? latest(m.reasoning) : m.reasoning}</Markdown>
+                </View>
               )}
             </Pressable>
           ) : null}
@@ -351,6 +354,14 @@ function Message({ m }: { m: Msg }) {
       )}
     </Animated.View>
   );
+}
+
+/** The end of the working-out while it streams in: about eight lines, from the start of one. */
+function latest(text: string): string {
+  if (text.length <= 600) return text;
+  const tail = text.slice(-600);
+  const cut = tail.indexOf("\n");
+  return cut >= 0 && cut < 300 ? tail.slice(cut + 1) : tail;
 }
 
 /** The three pulsing dots while nothing has come back yet. */
@@ -397,7 +408,7 @@ const styles = StyleSheet.create({
   squareBtn: { width: 32, height: 32, borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, alignItems: "center", justifyContent: "center" },
   closeBtn: { width: 32, height: 32, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
   thread: { flex: 1, backgroundColor: color.card },
-  list: { padding: space[4], gap: space[6] },
+  list: { padding: space[4], paddingBottom: space[8], gap: space[6] },
   emptyWrap: { flexGrow: 1, padding: space[4] },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: space[4] },
   hello: { marginTop: space[2], fontFamily: font.bold, fontSize: 24, lineHeight: 30, letterSpacing: -0.6, textAlign: "center" },
@@ -413,7 +424,10 @@ const styles = StyleSheet.create({
   },
   promptDown: { borderBottomWidth: 2, transform: [{ translateY: 4 }] },
   promptTile: { width: 40, height: 40, borderRadius: 16, alignItems: "center", justifyContent: "center", borderBottomWidth: 3 },
-  msg: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
+  // Nibo's messages take the whole width. Shrunk to fit, a long reply was measured for
+  // one width and drawn at another, so its last lines spilled below the scroll's end
+  // (under the composer) until opening the working-out widened it again.
+  msg: { alignSelf: "stretch", gap: 6 },
   msgMine: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "88%" },
   who: { flexDirection: "row", alignItems: "center", gap: 6 },
   bubble: {
