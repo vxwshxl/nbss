@@ -174,11 +174,14 @@ export function GateScene({ height = 220, style }: { height?: number; style?: Vi
   // The second car and its boom run half a cycle behind the first (the web's -6s).
   const cycle2 = useMemo(() => Animated.modulo(Animated.add(cycle, 0.5), 1), [cycle]);
 
-  // `xMidYMax slice`: cover the box, centred across, anchored to the road.
+  // Cover the box, anchored to the road. When the picture is wider than the box it is
+  // cropped toward the booth and the guards (art x≈470) rather than dead centre, so the
+  // NBSS post is the focus on a narrow phone.
   const s = Math.max(width / W, height / H);
   const sw = W * s;
   const sh = H * s;
-  const frame: ViewStyle = { position: "absolute", left: (width - sw) / 2, top: height - sh, width: sw, height: sh };
+  const left = sw > width ? Math.max(width - sw, Math.min(0, width / 2 - 470 * s)) : (width - sw) / 2;
+  const frame: ViewStyle = { position: "absolute", left, top: height - sh, width: sw, height: sh };
   const at = (x: number, y: number): ViewStyle => ({ transformOrigin: `${x * s}px ${y * s}px` });
   const u = (v: number) => v * s;
 

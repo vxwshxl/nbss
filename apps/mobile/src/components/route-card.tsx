@@ -1,4 +1,4 @@
-import { History, LogIn, LogOut, MapPinOff, Navigation2, ShieldCheck, Siren, Timer, WifiOff } from "lucide-react-native";
+import { History, LocateFixed, LogIn, LogOut, MapPinOff, Navigation2, ShieldCheck, Siren, Timer, WifiOff } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -64,6 +64,8 @@ export function RouteCard({
 }) {
   const route = useRoute(attendanceId, open);
   const [moment, setMoment] = useState<{ id: string; i: number } | null>(null);
+  // Bumped by the recenter button to frame the whole route again after the map was dragged.
+  const [recenter, setRecenter] = useState(0);
   const picked = moment?.id === attendanceId ? route.events[moment.i] : undefined;
   const at = picked ? route.points[picked.index] : route.points.at(-1);
 
@@ -76,7 +78,17 @@ export function RouteCard({
   return (
     <Panel tone="sky" icon={Navigation2} title={title} subtitle={route.ready ? `${route.points.length} points` : "Loading the route…"} bare>
       <View style={styles.map}>
-        <MapCanvas fences={fences} people={dot} path={path} frameKey={attendanceId} />
+        <MapCanvas fences={fences} people={dot} path={path} frameKey={`${attendanceId}:${recenter}`} />
+        {/* Below the map, a tap to frame the whole route again if it was dragged away. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Recenter the route"
+          hitSlop={8}
+          onPress={() => setRecenter((n) => n + 1)}
+          style={({ pressed }) => [styles.recenter, pressed && styles.recenterPressed]}
+        >
+          <LocateFixed size={18} color={color.primary} strokeWidth={2.2} />
+        </Pressable>
       </View>
       <RouteDetails route={route} moment={moment?.id === attendanceId ? moment.i : null} onMoment={(i) => setMoment(i == null ? null : { id: attendanceId, i })} />
     </Panel>
@@ -188,6 +200,23 @@ const TONE: Record<RouteEvent["kind"], string> = {
 
 const styles = StyleSheet.create({
   map: { height: 300, overflow: "hidden" },
+  recenter: {
+    position: "absolute",
+    right: space[3],
+    bottom: space[3],
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: color.card,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  recenterPressed: { opacity: 0.7 },
   flex: { flex: 1, minWidth: 0 },
   fact: { flex: 1, minWidth: 0, gap: 2 },
   moment: {

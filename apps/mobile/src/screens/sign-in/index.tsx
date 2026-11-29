@@ -89,7 +89,8 @@ export function SignIn() {
                   version over the road in the near lane, as the website has the band. */}
               <View style={[styles.band, compact && styles.bandShort]} onLayout={(e) => setBandH(Math.round(e.nativeEvent.layout.height))}>
                 {bandH > 0 && <GateScene height={bandH} style={styles.cover} />}
-                <Text variant="caption" tone="inverse" style={[styles.versionOnBand, { paddingBottom: insets.bottom + space[2] }]}>
+                {/* High in the night sky, like a line of stars. */}
+                <Text variant="caption" tone="inverse" style={styles.versionOnBand}>
                   Version {APP_VERSION_NAME}
                 </Text>
               </View>
@@ -408,8 +409,8 @@ const styles = StyleSheet.create({
   // Equal white above and below the Privacy · Terms row.
   foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], paddingVertical: space[4] },
   version: { opacity: 0.7 },
-  // Over the road, bottom-centre of the night band.
-  versionOnBand: { position: "absolute", left: 0, right: 0, bottom: 0, textAlign: "center", opacity: 0.6 },
+  // High in the sky, top-centre of the night band.
+  versionOnBand: { position: "absolute", left: 0, right: 0, top: space[3], textAlign: "center", opacity: 0.55 },
   footItem: { flexDirection: "row", alignItems: "center", gap: 4 },
 
   night: { flex: 1.1, backgroundColor: "#06110d", justifyContent: "space-between", overflow: "hidden" },

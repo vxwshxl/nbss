@@ -2,6 +2,7 @@ import { router, type Href } from "expo-router";
 import {
   ArrowLeft,
   CalendarCheck,
+  CalendarClock,
   Clock3,
   Mail,
   MapPin,
@@ -9,9 +10,10 @@ import {
   Navigation,
   Phone,
   Smartphone,
+  X,
 } from "lucide-react-native";
 import { useCallback, useState } from "react";
-import { Linking, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COMPANY, istTime, tel, clock12 } from "@nbss/shared/company";
@@ -186,6 +188,7 @@ export function PersonPage({ id }: { id: string }) {
   const { data: d, error, refreshing, reload, refresh } = useLoader(loader);
   // The shift whose route is shown: the one picked from Recent check-ins, else the open one, else the latest.
   const [picked, setPicked] = useState<string | null>(null);
+  const [dutyListOpen, setDutyListOpen] = useState(false);
   useLiveTables(["attendance", "profiles", "site_postings", "guard_devices"], reload);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
@@ -292,14 +295,50 @@ export function PersonPage({ id }: { id: string }) {
               </Panel>
 
               {shown && (
-                <RouteCard
-                  key={shown.id}
-                  attendanceId={shown.id}
-                  open={!shown.out}
-                  name={d.name.split(" ")[0] ?? d.name}
-                  site={shown.fence}
-                  title={!shown.out ? "Route so far" : `Route · ${shortDay(shown.in)} · ${shown.site}`}
-                />
+                <>
+                  {/* Which duty's route to look at: a horizontal strip of recent duties, with a
+                      button that opens the full list of check-ins. */}
+                  {d.sessions.length > 1 && (
+                    <View style={styles.dutyBar}>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dutyScroller}>
+                        {d.sessions.slice(0, 20).map((s) => {
+                          const on = shown.id === s.id;
+                          return (
+                            <Pressable
+                              key={s.id}
+                              accessibilityRole="button"
+                              onPress={() => setPicked(s.id)}
+                              style={[styles.dutyChip, on && styles.dutyChipOn]}
+                            >
+                              <Text variant="caption" weight="semibold" tone={on ? "inverse" : "default"} numberOfLines={1}>
+                                {!s.out ? "Now" : shortDay(s.in)}
+                              </Text>
+                              <Text variant="micro" tone={on ? "inverse" : "muted"} numberOfLines={1}>
+                                {istTime(s.in)}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="All check-ins"
+                        onPress={() => setDutyListOpen(true)}
+                        style={({ pressed }) => [styles.dutyMore, pressed && styles.pressed]}
+                      >
+                        <CalendarClock size={18} color={color.primary} strokeWidth={2.2} />
+                      </Pressable>
+                    </View>
+                  )}
+                  <RouteCard
+                    key={shown.id}
+                    attendanceId={shown.id}
+                    open={!shown.out}
+                    name={d.name.split(" ")[0] ?? d.name}
+                    site={shown.fence}
+                    title={!shown.out ? "Route so far" : `Route · ${shortDay(shown.in)} · ${shown.site}`}
+                  />
+                </>
               )}
 
               <Panel tone="violet" title="Posting" bare>
@@ -388,6 +427,49 @@ export function PersonPage({ id }: { id: string }) {
 
         </>
       )}
+
+      {/* The full list of check-ins: which duty and when, newest first. Tapping one shows its route. */}
+      <Modal visible={dutyListOpen && !!d} transparent animationType="fade" onRequestClose={() => setDutyListOpen(false)}>
+        <Pressable style={styles.sheetBackdrop} onPress={() => setDutyListOpen(false)}>
+          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + space[4] }]} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.sheetHead}>
+              <Text variant="title" weight="bold">
+                Check-ins
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => setDutyListOpen(false)}>
+                <X size={20} color={color.mutedForeground} strokeWidth={2.2} />
+              </Pressable>
+            </View>
+            <ScrollView style={styles.sheetList}>
+              {(d?.sessions ?? []).map((s) => {
+                const on = shown?.id === s.id;
+                return (
+                  <Pressable
+                    key={s.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setPicked(s.id);
+                      setDutyListOpen(false);
+                    }}
+                    style={({ pressed }) => [styles.sheetRow, on && styles.sheetRowOn, pressed && styles.pressed]}
+                  >
+                    <View style={styles.flex}>
+                      <Text variant="label" weight="semibold" numberOfLines={1}>
+                        {s.site}
+                      </Text>
+                      <Text variant="caption" tone="muted">
+                        {shortDay(s.in)} · {istTime(s.in)} - {s.out ? istTime(s.out) : "now"}
+                        {s.minutes ? ` · ${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m` : ""}
+                      </Text>
+                    </View>
+                    <StatusPill tone={!s.out ? "live" : s.status === "late" ? "stale" : s.status === "present" ? "primary" : "neutral"} label={!s.out ? "On duty" : s.status} />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -475,6 +557,17 @@ function Stat({ value, label, tone }: { value: number; label: string; tone?: str
 const styles = StyleSheet.create({
   missing: { gap: space[3], alignItems: "flex-start" },
   picked: { backgroundColor: "#e0f2fe" },
+  dutyBar: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  dutyScroller: { gap: space[2], paddingRight: space[1] },
+  dutyChip: { paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.lg, backgroundColor: color.card, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border, alignItems: "center", minWidth: 64 },
+  dutyChipOn: { backgroundColor: color.primary, borderColor: color.primary },
+  dutyMore: { width: 44, height: 44, borderRadius: radius.lg, backgroundColor: color.card, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border, alignItems: "center", justifyContent: "center" },
+  sheetBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-end" },
+  sheet: { backgroundColor: color.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: space[4], paddingTop: space[4], maxHeight: "75%" },
+  sheetHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: space[2] },
+  sheetList: { flexGrow: 0 },
+  sheetRow: { flexDirection: "row", alignItems: "center", gap: space[3], paddingVertical: space[3], borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.lineSoft },
+  sheetRowOn: { backgroundColor: "#e0f2fe", borderRadius: radius.md },
   body: { gap: space[4], paddingBottom: 48 },
   flex: { flex: 1, minWidth: 0, gap: 2 },
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: color.card, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: color.border },
