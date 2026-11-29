@@ -27,9 +27,10 @@ const WINDOWS: [number, number][] = [
 // The web's windows come and go; frozen here at the mix one frame of that shows.
 const WINDOW_OPACITY = [0.95, 0.4, 0.85, 0.95, 0.18, 0.95, 0.85, 0.4, 0.95, 0.95, 0.85, 0.95, 0.4, 0.95, 0.95, 0.18, 0.85, 0.95, 0.4, 0.85, 0.95, 0.95];
 
+// The top-centre is left clear: the version sits there, so no star overlaps it.
 const STARS: [number, number][] = [
-  [40, 24], [110, 52], [180, 18], [260, 44], [340, 22], [410, 58],
-  [470, 16], [540, 40], [600, 70], [660, 30], [760, 54], [790, 18],
+  [40, 24], [110, 52], [180, 18], [260, 44], [340, 22], [410, 70],
+  [540, 40], [600, 72], [660, 30], [760, 54], [790, 18], [720, 86],
 ];
 
 function Guard({ torch = false }: { torch?: boolean }) {

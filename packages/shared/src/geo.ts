@@ -117,8 +117,7 @@ export function formatDistance(metres: number): string {
   if (!Number.isFinite(metres)) return "-";
   const m = Math.round(metres);
   if (m < 1000) return `${m}m`;
-  const rem = m % 1000;
-  return rem === 0 ? `${Math.floor(m / 1000)}km` : `${Math.floor(m / 1000)}km ${rem}m`;
+  return `${m % 1000 === 0 ? m / 1000 : (m / 1000).toFixed(1)}km`;
 }
 
 /**
