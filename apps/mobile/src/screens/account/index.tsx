@@ -30,19 +30,29 @@ export function Account() {
   // Tapping your photo: a new live one; or, while a live one replaces a Google photo,
   // the choice of going back to Google. Never "remove": a photo is only replaced.
   const changePhoto = () => {
+    const backToGoogle = {
+      text: "Use my Google photo",
+      onPress: () =>
+        void restoreGoogle().then((error) => {
+          if (error) showDialog("Could not switch photos", error);
+        }),
+    };
+    // A build without the camera: it cannot take one, but can still go back to Google.
+    if (!supported) {
+      showDialog(
+        "Profile photo",
+        "Update NBSS from the Play Store to take a live photo with the camera.",
+        canRestoreGoogle ? [{ text: "Close", style: "cancel" }, backToGoogle] : undefined,
+      );
+      return;
+    }
     if (!canRestoreGoogle) {
       openCapture(hasPhoto ? "change" : "first");
       return;
     }
     showDialog("Profile photo", "Take a new photo with the camera, or go back to your Google account's photo.", [
       { text: "Cancel", style: "cancel" },
-      {
-        text: "Use my Google photo",
-        onPress: () =>
-          void restoreGoogle().then((error) => {
-            if (error) showDialog("Could not switch photos", error);
-          }),
-      },
+      backToGoogle,
       { text: "Take a new photo", onPress: () => openCapture("change") },
     ]);
   };
@@ -66,12 +76,12 @@ export function Account() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={hasPhoto ? "Change your profile photo" : "Take your profile photo"}
-            disabled={!supported || !profile}
+            disabled={!profile}
             onPress={changePhoto}
             style={({ pressed }) => pressed && { opacity: 0.75 }}
           >
             <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={profile?.avatar_url ?? photoOf(session)} size={68} />
-            {supported && profile ? (
+            {profile ? (
               <View style={styles.camBadge}>
                 <Camera size={13} color="#ffffff" strokeWidth={2.4} />
               </View>

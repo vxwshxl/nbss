@@ -1,4 +1,4 @@
-import { Platform, TurboModuleRegistry } from "react-native";
+import { PermissionsAndroid, Platform, TurboModuleRegistry } from "react-native";
 
 import { WEB_URL } from "./config";
 import { supabase } from "./supabase";
@@ -36,6 +36,42 @@ export function cameraSupported(): boolean {
     supported = false;
   }
   return supported;
+}
+
+/**
+ * The camera permission, as the Me page and the console's guard card show it:
+ * granted; denied (it can be asked again); blocked (only Settings can allow it now);
+ * or unavailable (a build without the camera, or the web).
+ */
+export type CameraPermission = "granted" | "denied" | "blocked" | "unavailable";
+
+/** Set when Android last answered "never ask again", which a plain check cannot see. */
+let blockedOnAndroid = false;
+
+export async function cameraPermission(): Promise<CameraPermission> {
+  if (!cameraSupported()) return "unavailable";
+  if (Platform.OS === "android") {
+    const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CAMERA).catch(() => false);
+    if (granted) blockedOnAndroid = false;
+    return granted ? "granted" : blockedOnAndroid ? "blocked" : "denied";
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only on a build known to have the camera
+  const { VisionCamera } = require("react-native-vision-camera") as typeof import("react-native-vision-camera");
+  const status = VisionCamera.cameraPermissionStatus;
+  return status === "authorized" ? "granted" : status === "not-determined" ? "denied" : "blocked";
+}
+
+/** Asks for the camera; true when it is allowed afterwards. */
+export async function askCameraPermission(): Promise<boolean> {
+  if (!cameraSupported()) return false;
+  if (Platform.OS === "android") {
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA).catch(() => null);
+    blockedOnAndroid = result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only on a build known to have the camera
+  const { VisionCamera } = require("react-native-vision-camera") as typeof import("react-native-vision-camera");
+  return VisionCamera.requestCameraPermission();
 }
 
 export type UploadResult = { ok: true; key: string } | { ok: false; error: string };

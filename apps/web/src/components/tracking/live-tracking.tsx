@@ -94,6 +94,8 @@ export type DutyGuard = {
     notifications: boolean | null;
     precise: boolean | null;
     autostart: string | null;
+    /** The camera, for the live profile photo (0086): granted, denied, blocked or unavailable. */
+    camera: string | null;
     /** When a supervisor saw Autostart on, on the phone itself. */
     /** When the phone last reported its permissions (or was last seen, before 0060). */
     checkedAt: string | null;
@@ -842,6 +844,20 @@ function Permissions({ device: d, now }: { device: NonNullable<DutyGuard["device
       label: "Notifications",
       value: d.notifications == null ? older : d.notifications ? "Allowed" : "Blocked: wake-ups cannot reach it",
       verdict: d.notifications == null ? "unknown" : d.notifications ? "ok" : "bad",
+    },
+    {
+      label: "Camera",
+      value:
+        d.camera === "granted"
+          ? "Allowed · for the profile photo"
+          : d.camera === "denied"
+            ? "Not allowed yet"
+            : d.camera === "blocked"
+              ? "Blocked · the guard allows it in Me → Permissions"
+              : d.camera === "unavailable"
+                ? "This app version has no camera step"
+                : older,
+      verdict: d.camera === "granted" ? "ok" : d.camera === "denied" || d.camera === "blocked" ? "ask" : "unknown",
     },
   ];
   if (android) {

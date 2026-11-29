@@ -1,12 +1,13 @@
 import * as Battery from "expo-battery";
 import * as Location from "expo-location";
-import { BatteryCharging, Bell, ChevronRight, LocateFixed, RefreshCw, ShieldCheck, type LucideIcon } from "lucide-react-native";
+import { BatteryCharging, Bell, Camera, ChevronRight, LocateFixed, RefreshCw, ShieldCheck, type LucideIcon } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { discloseBackgroundLocation } from "@/lib/location";
 import { Notifications } from "@/lib/push";
 import { registerHandset } from "@/lib/device";
+import { askCameraPermission, cameraPermission } from "@/lib/profile-photo";
 import { autostartHint, autostartReadable, autostartState, brandNeedsAutostart, confirmAutostart, openAutostartSettings, openBatterySettings, unconfirmAutostart } from "@/lib/readiness";
 import { CAN_TRACK_IN_BACKGROUND, IS_WEB } from "@/lib/runtime";
 import { TONES } from "@/theme/tones";
@@ -117,6 +118,30 @@ async function read(location: boolean): Promise<Perm[]> {
           },
     });
   }
+
+  // Camera: the live profile photo.
+  const camera = await cameraPermission().catch(() => "unavailable" as const);
+  out.push(
+    camera === "unavailable"
+      ? { key: "camera", icon: Camera, title: "Camera", detail: "For your profile photo. Update the app to take one.", state: "na", label: "Update app" }
+      : {
+          key: "camera",
+          icon: Camera,
+          title: "Camera",
+          detail: camera === "granted" ? "Allowed, for your profile photo. Used for nothing else." : "Allow the camera to take your profile photo.",
+          state: camera === "granted" ? "ok" : "missing",
+          label: camera === "granted" ? "Allowed" : "Not allowed",
+          fix:
+            camera === "granted"
+              ? undefined
+              : camera === "blocked"
+                ? settings
+                : async () => {
+                    // Refused for good at this question: only Settings can allow it now.
+                    if (!(await askCameraPermission()) && (await cameraPermission()) === "blocked") await settings();
+                  },
+        },
+  );
 
   // Battery saver (Android): it stops tracking in the background.
   if (location && Platform.OS === "android") {
@@ -252,7 +277,8 @@ export function PermissionsPanel({ location = true, onlyIfMissing = false }: { l
             key={p.key}
             accessibilityRole="button"
             accessibilityLabel={`${p.title}: ${p.label}. Tap to allow.`}
-            onPress={() => void p.fix!().finally(refresh)}
+            // Told to the console straight away, not at the next return to the app.
+            onPress={() => void p.fix!().then(() => registerHandset()).finally(refresh)}
             style={({ pressed }) => pressed && styles.pressed}
           >
             {body}

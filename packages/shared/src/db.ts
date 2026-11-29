@@ -318,6 +318,7 @@ export type Database = {
           notifications_enabled: boolean | null;
           precise_location: boolean | null;
           autostart: string | null;
+          camera_permission: string | null;
           permissions_at: string | null;
           autostart_checked_at: string | null;
           autostart_checked_by: string | null;
@@ -345,6 +346,7 @@ export type Database = {
           notifications_enabled?: boolean | null;
           precise_location?: boolean | null;
           autostart?: string | null;
+          camera_permission?: string | null;
           permissions_at?: string | null;
           autostart_checked_at?: string | null;
           autostart_checked_by?: string | null;
@@ -372,6 +374,7 @@ export type Database = {
           notifications_enabled?: boolean | null;
           precise_location?: boolean | null;
           autostart?: string | null;
+          camera_permission?: string | null;
           permissions_at?: string | null;
           autostart_checked_at?: string | null;
           autostart_checked_by?: string | null;
@@ -1965,6 +1968,7 @@ export type Database = {
           p_notifications?: boolean;
           p_precise_location?: boolean;
           p_autostart?: string;
+          p_camera?: string;
         };
         Returns: Json;
       };

@@ -8,6 +8,7 @@ import { Platform } from "react-native";
 import { APP_VERSION } from "./config";
 import { Notifications } from "./push";
 import { brandNeedsAutostart, checkReadiness } from "./readiness";
+import { cameraPermission } from "./profile-photo";
 import { secureStorage } from "./secure-storage";
 import { CAN_TRACK_IN_BACKGROUND } from "./runtime";
 import { supabase } from "./supabase";
@@ -105,7 +106,8 @@ export async function registerHandset(): Promise<HandsetStatus> {
     const accuracy = Platform.OS === "android" ? fg?.android?.accuracy : fg?.ios?.accuracy;
     const precise = !fg?.granted || !accuracy ? null : accuracy === "fine" || accuracy === "full";
     const autostart = Platform.OS !== "android" ? null : brandNeedsAutostart() ? (readiness?.autostart ?? null) : "not_applicable";
-    const { data, error } = await supabase.rpc("register_handset", {
+    const camera = await cameraPermission().catch(() => null);
+    const report = {
       p_device_id: id,
       p_platform: Platform.OS,
       p_brand: Device.brand ?? Device.manufacturer ?? undefined,
@@ -121,7 +123,10 @@ export async function registerHandset(): Promise<HandsetStatus> {
       p_notifications: notifications ?? undefined,
       p_precise_location: precise ?? undefined,
       p_autostart: autostart ?? undefined,
-    });
+    };
+    let { data, error } = await supabase.rpc("register_handset", { ...report, p_camera: camera ?? undefined });
+    // A database not yet migrated (0086) has no p_camera: report the rest rather than nothing.
+    if (error?.code === "PGRST202") ({ data, error } = await supabase.rpc("register_handset", report));
     if (error) {
       console.warn("[device] register_handset failed", error.message);
       return null;

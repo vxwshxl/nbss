@@ -193,7 +193,7 @@ export default function AssistantScreen() {
           reserving the inset again left a band of white; Android shows it full screen. */}
       <View style={[styles.header, { paddingTop: Platform.OS === "ios" ? space[3] : insets.top + space[2] }]}>
         <View style={styles.headTile}>
-          <Nibo size={46} still={!busy} mood={busy ? "think" : "happy"} style={styles.headNibo} />
+          <Nibo size={32} still={!busy} mood={busy ? "think" : "happy"} style={styles.headNibo} />
         </View>
         <View style={styles.flex}>
           <Text weight="bold" style={styles.headTitle}>
@@ -390,8 +390,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.border,
   },
-  headTile: { width: 40, height: 40, borderRadius: 16, backgroundColor: MINT, overflow: "hidden", alignItems: "center", justifyContent: "flex-end" },
-  headNibo: { marginBottom: -8 },
+  // Framed as the top bar's Nibo button is: cap and face in full, the body running off the bottom.
+  headTile: { width: 40, height: 40, borderRadius: 16, backgroundColor: MINT, overflow: "hidden", alignItems: "center", justifyContent: "flex-start" },
+  headNibo: { marginTop: 5 },
   headTitle: { fontFamily: font.bold, fontSize: 16, lineHeight: 20, letterSpacing: -0.3 },
   squareBtn: { width: 32, height: 32, borderRadius: radius.lg, borderWidth: 1, borderColor: color.border, alignItems: "center", justifyContent: "center" },
   closeBtn: { width: 32, height: 32, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },

@@ -94,6 +94,7 @@ type Detail = {
     notifications: boolean | null;
     precise: boolean | null;
     autostart: string | null;
+    camera: string | null;
     seen: string;
   } | null;
 };
@@ -107,7 +108,7 @@ async function load(id: string): Promise<Detail | null> {
     supabase.from("attendance").select("id, check_in_at, check_out_at, worked_minutes, status, site_id, sites(name, shift_start, shift_end, lat, lng, geofence_radius_m, polygon), shifts!attendance_shift_id_fkey(starts_at, ends_at)").eq("guard_id", id).gte("check_in_at", since).order("check_in_at", { ascending: false }).limit(120),
     supabase.from("site_postings").select("starts, ends, days, shift_type, breaks, sites(name)").eq("guard_id", id).eq("active", true).is("dates", null).maybeSingle(),
     supabase.from("guard_positions").select("lat, lng, inside_fence, distance_m, battery, charging, recorded_at, received_at, mode").eq("guard_id", id).maybeSingle(),
-    supabase.from("guard_devices").select("brand, model, os_version, app_version, status, platform, gps_enabled, location_permission, battery_optimized, notifications_enabled, precise_location, autostart, permissions_at, last_seen_at").eq("profile_id", id).order("last_seen_at", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("guard_devices").select("*").eq("profile_id", id).order("last_seen_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   const r = p.data;
   if (!r) return null;
@@ -166,6 +167,7 @@ async function load(id: string): Promise<Detail | null> {
           notifications: dev.data.notifications_enabled,
           precise: dev.data.precise_location,
           autostart: dev.data.autostart,
+          camera: dev.data.camera_permission ?? null,
           seen: dev.data.permissions_at ?? dev.data.last_seen_at,
         }
       : null,
@@ -529,6 +531,11 @@ function permissionRows(d: NonNullable<Detail["device"]>): { label: string; valu
     { label: "Precise location", value: d.precise == null ? older : d.precise ? "On" : "Approximate only", ok: d.precise },
     { label: "GPS", value: d.gps == null ? "Not reported" : d.gps ? "On" : "Switched off", ok: d.gps },
     { label: "Notifications", value: d.notifications == null ? older : d.notifications ? "Allowed" : "Blocked", ok: d.notifications },
+    {
+      label: "Camera",
+      value: d.camera === "granted" ? "Allowed" : d.camera === "denied" ? "Not allowed yet" : d.camera === "blocked" ? "Blocked" : d.camera === "unavailable" ? "Not in this app version" : older,
+      ok: d.camera === "granted" ? true : d.camera === "denied" || d.camera === "blocked" ? false : null,
+    },
   ];
   if (d.platform !== "ios") {
     rows.push(
