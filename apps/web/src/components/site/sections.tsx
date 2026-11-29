@@ -117,9 +117,14 @@ export function HelpSection() {
                   <span className="grid size-7 shrink-0 place-items-center rounded-full text-[11px] tabular-nums ring-1 ring-ink-fg/40">{i + 1}</span>
                   <p className="max-w-sm text-[15px] text-ink-fg/75">{h.body}</p>
                 </div>
-                <span className="display-hero relative text-[clamp(3.5rem,11vw,9rem)] transition-transform duration-[320ms] ease-soft group-hover:translate-x-3">
-                  {h.word}
-                </span>
+                {/* Sized by its own column (container units), so the longest word ("Supervise",
+                    4.54 times its font size wide) always fits on one line, at every width,
+                    and all three words stay the same size. */}
+                <div className="relative min-w-0 @container">
+                  <span className="display-hero block text-[clamp(2.5rem,21cqi,9rem)] whitespace-nowrap transition-transform duration-[320ms] ease-soft group-hover:translate-x-3">
+                    {h.word}
+                  </span>
+                </div>
                 <ArrowRight
                   className="relative hidden size-14 -translate-x-4 opacity-0 transition-[opacity,translate] duration-[320ms] ease-soft group-hover:translate-x-0 group-hover:opacity-100 sm:block"
                   strokeWidth={1.25}
