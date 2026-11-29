@@ -21,12 +21,15 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { cn } from "@/lib/utils";
+import { ROLE_CHOICE_LABEL, type RoleChoice } from "@nbss/shared/identity";
 import { appLabel } from "@/lib/tracking";
 
 export type DeviceRow = {
   id: string;
   guardName: string;
   guardCode: string;
+  /** Guard, housekeeper, supervisor, field officer, office or client. */
+  role: RoleChoice;
   phone: string;
   system: string;
   appVersion: string | null;
@@ -58,6 +61,18 @@ export type FlaggedPunch = {
   owners: string[];
 };
 
+/** The role tabs, in the Users page's order. */
+const DEVICE_TABS: { value: RoleChoice | "all"; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "guard", label: "Guards" },
+  { value: "housekeeping", label: "Housekeepers" },
+  { value: "supervisor", label: "Supervisors" },
+  { value: "field_officer", label: "Field Officers" },
+  { value: "admin", label: "Admins" },
+  { value: "developer", label: "Developers" },
+  { value: "client", label: "Clients" },
+];
+
 const FLAG_TEXT: Record<string, string> = {
   shared_device: "Another guard's phone",
   new_device: "Phone not yet approved",
@@ -72,7 +87,9 @@ const FLAG_TEXT: Record<string, string> = {
 export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; flagged: FlaggedPunch[] }) {
   const [pending, start] = useTransition();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [tab, setTab] = useState<RoleChoice | "all">("all");
   const open = devices.find((d) => d.id === openId) ?? null;
+  const shown = tab === "all" ? devices : devices.filter((d) => d.role === tab);
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
     start(async () => {
       const r = await fn();
@@ -82,16 +99,18 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
 
   const columns: Column<DeviceRow>[] = [
     {
-      header: "Guard",
+      header: "Person",
       cell: (r) => (
         <span className="block">
           <span className="block font-medium">{r.guardName}</span>
-          <span className="block font-mono text-xs text-muted-foreground">{r.guardCode}</span>
+          <span className="block text-xs text-muted-foreground">
+            <span className="font-mono">{r.guardCode}</span> · {ROLE_CHOICE_LABEL[r.role]}
+          </span>
         </span>
       ),
       sortValue: (r) => r.guardName,
-      searchValue: (r) => `${r.guardName} ${r.guardCode} ${r.phone}`,
-      printCell: (r) => `${r.guardName} (${r.guardCode})`,
+      searchValue: (r) => `${r.guardName} ${r.guardCode} ${ROLE_CHOICE_LABEL[r.role]} ${r.phone}`,
+      printCell: (r) => `${r.guardName} (${r.guardCode}, ${ROLE_CHOICE_LABEL[r.role]})`,
     },
     {
       header: "Phone",
@@ -241,14 +260,37 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
         </section>
       )}
 
+      {/* By role, as on Users: every role always shown, with its count (0 too). */}
+      <div className="scrollbar-none -mx-1 flex gap-1.5 overflow-x-auto px-1">
+        {DEVICE_TABS.map((t) => {
+          const count = t.value === "all" ? devices.length : devices.filter((d) => d.role === t.value).length;
+          const active = tab === t.value;
+          return (
+            <button
+              key={t.value}
+              type="button"
+              onClick={() => setTab(t.value)}
+              aria-pressed={active}
+              className={cn(
+                "press flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors",
+                active ? "border-transparent bg-brand-gradient-strong text-white shadow-sm" : "border-app-line bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t.label}
+              <span className={cn("rounded-full px-1.5 text-xs tabular-nums", active ? "bg-white/20" : "bg-muted")}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <DataTable
-        title={`${devices.length} phone${devices.length === 1 ? "" : "s"}`}
+        title={`${shown.length} phone${shown.length === 1 ? "" : "s"}`}
         columns={columns}
-        data={devices}
+        data={shown}
         getRowKey={(r) => r.id}
-        printTitle="Guard devices"
+        printTitle="Devices"
         searchPlaceholder="Search anything: name, code, phone, build, battery…"
-        emptyMessage="No phones yet. A guard's phone appears here the first time they sign in to the app."
+        emptyMessage="No phones here yet. A phone appears the first time someone signs in to the app on it."
         rowClassName={(r) => (r.status === "pending" ? "bg-amber-50/70 dark:bg-amber-500/10" : undefined)}
         onRowClick={(r) => setOpenId(r.id)}
       />

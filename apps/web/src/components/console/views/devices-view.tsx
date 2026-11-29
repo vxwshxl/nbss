@@ -4,10 +4,11 @@ import { PageHeader } from "@/components/console/page-header";
 import { DevicesWorkspace, type DeviceRow, type FlaggedPunch } from "@/components/console/devices-workspace";
 import { StatCard } from "@/components/console/stat-card";
 import { requireRole } from "@/lib/auth";
+import { roleChoice, type Role } from "@nbss/shared/identity";
 import { supabaseServer } from "@/lib/supabase/server";
 
 
-type Person = { full_name: string; employee_code: string; role: string };
+type Person = { full_name: string; employee_code: string; role: string; trade: string | null };
 /** The request's clock, read once. */
 function nowMs(): number {
   return Date.now();
@@ -24,7 +25,7 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
   const [devices, flagged] = await Promise.all([
     supabase
       .from("guard_devices")
-      .select("id, profile_id, device_id, platform, brand, model, os_version, app_version, status, battery, charging, location_permission, gps_enabled, battery_optimized, first_seen_at, last_seen_at, profiles!guard_devices_profile_id_fkey(full_name, employee_code, role)")
+      .select("id, profile_id, device_id, platform, brand, model, os_version, app_version, status, battery, charging, location_permission, gps_enabled, battery_optimized, first_seen_at, last_seen_at, profiles!guard_devices_profile_id_fkey(full_name, employee_code, role, trade)")
       .order("last_seen_at", { ascending: false }),
     supabase
       .from("attendance")
@@ -45,7 +46,9 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
         ].map((r) => r.guard_id),
       )
     : null;
-  const all = (devices.data ?? []).filter((d) => one(d.profiles as unknown as Person | null)?.role === "guard" && (!here || here.has(d.profile_id)));
+  // Everyone's phones: guards and housekeepers, supervisors, field officers, the office
+  // and clients alike (the role tabs above the table pick). At one site, its people.
+  const all = (devices.data ?? []).filter((d) => !!one(d.profiles as unknown as Person | null) && (!here || here.has(d.profile_id)));
   const byDevice = new Map<string, string[]>();
   for (const d of all) {
     const name = one(d.profiles as unknown as Person | null)?.full_name ?? "A guard";
@@ -69,6 +72,7 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
       id: d.id,
       guardName: p?.full_name ?? "A guard",
       guardCode: p?.employee_code ?? "",
+      role: p ? roleChoice(p.role as Role, p.trade) : "guard",
       phone: [d.brand, d.model].filter(Boolean).join(" ") || "Unknown phone",
       system: [d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : d.platform === "web" ? "Browser" : d.platform, d.os_version].filter(Boolean).join(" "),
       appVersion: d.app_version,
@@ -127,7 +131,7 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
     <div className="space-y-6">
       <PageHeader eyebrow="Security management" title="Devices" />
       <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
-        <StatCard label="Phones" value={String(rows.length)} hint="Registered by guards" icon={Smartphone} tone="sky" />
+        <StatCard label="Phones" value={String(rows.length)} hint="Registered by everyone who uses the app" icon={Smartphone} tone="sky" />
         <StatCard label="Waiting for approval" value={String(pending)} hint={pending ? "New or shared phones" : "Every phone is approved"} icon={ShieldCheck} tone={pending ? "amber" : "emerald"} />
         <StatCard label="Check-ins held" value={String(held.length)} hint={held.length ? "From a phone not approved for the guard" : "Nothing held"} icon={AlertTriangle} tone={held.length ? "rose" : "slate"} />
         <StatCard label="Tracking limited" value={String(noBackground)} hint={noBackground ? "Location or battery saver will stop tracking" : "All phones track in the background"} icon={MapPinOff} tone={noBackground ? "amber" : "emerald"} />
