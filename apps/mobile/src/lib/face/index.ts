@@ -9,7 +9,7 @@ import { FACEFINDER_B64 } from "./facefinder";
  * It is pico (Nenad Markus, MIT; https://github.com/nenadmarkus/picojs): a cascade of
  * pixel-comparison trees, small and fast. It answers only where a face is and how
  * big; no eyes, no mouth, no tracking. On a 160-pixel-wide picture it takes a few
- * milliseconds, so a cheap phone can look several times a second.
+ * milliseconds (see SELFIE), so a cheap phone can look several times a second.
  */
 
 /** A face: centre and side (a square), each as a fraction of the picture's width or height; and how sure. */
@@ -84,6 +84,11 @@ function cascade(): Classify {
   return classify;
 }
 
+/** Unpack the cascade ahead of the first look, so that look is not the slow one. */
+export function warmFaceFinder(): void {
+  cascade();
+}
+
 /** pico.cluster_detections: neighbouring hits merged into one face each. */
 function cluster(dets: number[][], iou: number): number[][] {
   dets.sort((a, b) => b[3]! - a[3]!);
@@ -118,18 +123,37 @@ function cluster(dets: number[][], iou: number): number[][] {
   return out;
 }
 
+/** How hard to look. The defaults are pico's own; SELFIE is tuned for one big face. */
+export type FindOptions = {
+  /** How sure a face must be (the summed score of the windows that found it). */
+  minScore?: number;
+  /** The smallest face looked for, as a fraction of the shorter side. */
+  minSize?: number;
+  /** Each window size is this many times the last. */
+  scaleStep?: number;
+  /** Windows are moved this fraction of their size at a time. */
+  shift?: number;
+};
+
 /**
- * Faces in grey pixels (one byte each, row by row), strongest first. `minSize` is the
- * smallest face looked for, as a fraction of the shorter side: a selfie's face is big,
- * and not looking for small ones is most of the speed.
+ * For the profile-photo camera: one face, filling much of a small frame. Coarser steps
+ * and no small faces make a look about two and a half times cheaper than pico's
+ * defaults (about 10 ms with no JIT, as on a phone's Hermes, against 24); measured on
+ * selfie framings it still finds the face where it is, and nothing in shirts, lettering
+ * or a blank wall. It can miss a face cut off at the frame's edge, which only ever
+ * affects the "to the middle" hint, never the green.
  */
-export function findFacesInGrey(pixels: Uint8Array, width: number, height: number, minScore = 25, minSize = 0.18): FoundFace[] {
+export const SELFIE: FindOptions = { minScore: 10, minSize: 0.25, scaleStep: 1.2, shift: 0.12 };
+
+/** Faces in grey pixels (one byte each, row by row), strongest first. */
+export function findFacesInGrey(pixels: Uint8Array, width: number, height: number, options: FindOptions = {}): FoundFace[] {
+  const { minScore = 25, minSize = 0.18, scaleStep = 1.1, shift = 0.1 } = options;
   const run = cascade();
   const dets: number[][] = [];
   const minsize = Math.max(20, Math.round(Math.min(width, height) * minSize));
   const maxsize = Math.min(width, height);
-  for (let scale = minsize; scale <= maxsize; scale *= 1.1) {
-    const step = Math.max(0.1 * scale, 1) >> 0;
+  for (let scale = minsize; scale <= maxsize; scale *= scaleStep) {
+    const step = Math.max(shift * scale, 1) >> 0;
     const offset = (scale / 2 + 1) >> 0;
     for (let r = offset; r <= height - offset; r += step) {
       for (let c = offset; c <= width - offset; c += step) {
@@ -143,8 +167,8 @@ export function findFacesInGrey(pixels: Uint8Array, width: number, height: numbe
     .map(([r, c, s, q]) => ({ x: c! / width, y: r! / height, size: s! / width, score: q! }));
 }
 
-/** Faces in a JPEG given as base64 (a small one: 120 to 240 pixels wide is plenty). */
-export function findFaces(jpegBase64: string, minScore?: number, minSize?: number): { faces: FoundFace[]; width: number; height: number } {
+/** Faces in a JPEG given as base64 (a small one: about 100 pixels wide is plenty for a selfie). */
+export function findFaces(jpegBase64: string, options?: FindOptions): { faces: FoundFace[]; width: number; height: number } {
   const img = decodeJpeg(fromBase64(jpegBase64), { useTArray: true, formatAsRGBA: true });
   const { width, height, data } = img;
   const grey = new Uint8Array(width * height);
@@ -152,5 +176,5 @@ export function findFaces(jpegBase64: string, minScore?: number, minSize?: numbe
     // The same weights pico's own demo uses.
     grey[i] = (2 * data[p]! + 7 * data[p + 1]! + data[p + 2]!) / 10;
   }
-  return { faces: findFacesInGrey(grey, width, height, minScore, minSize), width, height };
+  return { faces: findFacesInGrey(grey, width, height, options), width, height };
 }

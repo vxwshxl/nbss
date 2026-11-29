@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 
 import type { CaptureReason } from "@/lib/dp";
-import { findFaces, type FoundFace } from "@/lib/face";
+import { SELFIE, findFaces, warmFaceFinder, type FoundFace } from "@/lib/face";
 import { uploadProfilePhoto } from "@/lib/profile-photo";
 import { radius, space } from "@/theme/tokens";
 
@@ -22,8 +22,8 @@ import { Text } from "./text";
  * face taken there and then.
  *
  * Light enough for any phone, and for Expo Go: a few times a second the camera takes
- * a quick still, it is shrunk to 120 pixels, and a small JavaScript face finder (pico,
- * lib/face) says where the face is. Nothing native beyond expo-camera and
+ * a small still (see pickSize), it is shrunk to 96 pixels, and a small JavaScript
+ * face finder (pico, lib/face) says where the face is. Nothing native beyond expo-camera and
  * expo-image-manipulator, no tracking of eyes or mouth.
  *
  * The photo kept is the last still in which the face was right, so what is saved is a
@@ -36,10 +36,12 @@ import { Text } from "./text";
 const GREEN = "#22c55e";
 const SCRIM = "rgba(6, 10, 20, 0.74)";
 const OUT = 640;
-/** The still the face is looked for in. */
-const PROBE = 120;
-/** Between looks, at the least. A slow phone simply looks less often. */
-const PAUSE_MS = 150;
+/** The still the face is looked for in: small, since decoding it is part of each look. */
+const PROBE = 96;
+/** A look starts at most this often; a slow phone simply looks less often. */
+const CYCLE_MS = 250;
+/** And never back to back, so the preview and the buttons always get a turn. */
+const PAUSE_MS = 60;
 /** A still in which the face was right, kept this long for the shutter. */
 const FRESH_MS = 2500;
 /** Looks in a row without the face before the ring stops being green: no flicker. */
@@ -89,15 +91,26 @@ function fitOf(faces: FoundFace[], aspect: number, view: { w: number; h: number 
   return "ok";
 }
 
-/** On Android, a 4:3 still of about a megapixel: quick to take on a cheap phone, plenty for a face. */
+/**
+ * A small still: what makes the camera light. Each look takes a photo, and its cost
+ * (taking, encoding, then decoding it to shrink) grows with its pixels; the face
+ * finder itself takes milliseconds. A profile photo is never shown larger than about
+ * 200 pixels and is stored at 480, so a small still is plenty.
+ *
+ * Android: the smallest 4:3 size from 640 wide (usually 640x480, a third of a
+ * megapixel); it sets the still only, the preview stays sharp. iOS: 1280x720, since
+ * there it sets the preview too and 640x480 would look soft (and the default, the
+ * full 12 MP, is what made each look slow).
+ */
 function pickSize(sizes: string[]): string | undefined {
+  if (Platform.OS === "ios") return sizes.includes("1280x720") ? "1280x720" : sizes.includes("640x480") ? "640x480" : undefined;
   const parsed = sizes
     .map((s) => {
       const m = /^(\d+)x(\d+)$/.exec(s);
       return m ? { s, w: Math.max(+m[1]!, +m[2]!), h: Math.min(+m[1]!, +m[2]!) } : null;
     })
     .filter((x): x is { s: string; w: number; h: number } => !!x && Math.abs(x.w / x.h - 4 / 3) < 0.02);
-  const fit = parsed.filter((x) => x.w >= 1024).sort((a, b) => a.w - b.w)[0];
+  const fit = parsed.filter((x) => x.w >= 640).sort((a, b) => a.w - b.w)[0];
   return (fit ?? parsed.sort((a, b) => b.w - a.w)[0])?.s;
 }
 
@@ -129,9 +142,15 @@ export default function ProfilePhotoCamera({
   const cy = Math.max(insets.top + 150 + r, view.h * 0.42);
   const ready = fit === "ok";
 
+  // The face finder's cascade is unpacked once; do it while the camera starts.
+  useEffect(() => {
+    const t = setTimeout(warmFaceFinder, 0);
+    return () => clearTimeout(t);
+  }, []);
+
   const onReady = () => {
     setCameraReady(true);
-    if (Platform.OS !== "android" || pictureSize) return;
+    if (pictureSize) return;
     void camera.current
       ?.getAvailablePictureSizesAsync()
       .then((sizes) => setPictureSize(pickSize(sizes)))
@@ -154,12 +173,12 @@ export default function ProfilePhotoCamera({
       while (alive) {
         const started = Date.now();
         try {
-          const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
+          const pic = await camera.current?.takePictureAsync({ quality: 0.7, shutterSound: false });
           if (!alive || !pic) break;
           const small = await ImageManipulator.manipulate(pic.uri).resize({ width: PROBE }).renderAsync();
           const probe = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
           if (!alive || !probe.base64) break;
-          const { faces } = findFaces(probe.base64, 25, 0.25);
+          const { faces } = findFaces(probe.base64, SELFIE);
           const next = fitOf(faces, probe.width / probe.height, view, cx, cy, r);
           if (next === "ok") {
             misses = 0;
@@ -173,7 +192,7 @@ export default function ProfilePhotoCamera({
         } catch {
           // A still that failed (the camera busy, or closing): look again.
         }
-        await new Promise((done) => setTimeout(done, Math.max(PAUSE_MS, 400 - (Date.now() - started))));
+        await new Promise((done) => setTimeout(done, Math.max(PAUSE_MS, CYCLE_MS - (Date.now() - started))));
       }
     })();
     return () => {
@@ -196,9 +215,11 @@ export default function ProfilePhotoCamera({
       const fy = g.face.y * H;
       const x0 = Math.max(0, Math.min(W - side, fx - side / 2));
       const y0 = Math.max(0, Math.min(H - side, fy - side / 2 - g.face.size * W * 0.08));
+      // No bigger than the still gives: blowing it up adds bytes, not detail.
+      const out = Math.min(OUT, Math.round(side));
       const square = await ImageManipulator.manipulate(full)
         .crop({ originX: Math.round(x0), originY: Math.round(y0), width: Math.round(side), height: Math.round(side) })
-        .resize({ width: OUT, height: OUT })
+        .resize({ width: out, height: out })
         .renderAsync();
       const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
       setShot({ uri: saved.uri });
