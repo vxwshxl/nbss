@@ -1,18 +1,14 @@
+import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Camera as CameraIcon, RotateCcw, X } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Linking, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, Linking, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
-import { Camera, CommonResolutions, useCameraDevice, useCameraPermission, usePhotoOutput, type CameraRef } from "react-native-vision-camera";
-import {
-  createFaceDetectorOutput,
-  createImageFaceDetector,
-  transformFacesToPreviewCoordinates,
-  type Face,
-} from "react-native-vision-camera-face-detector";
 
 import type { CaptureReason } from "@/lib/dp";
+import { findFaces, type FoundFace } from "@/lib/face";
 import { uploadProfilePhoto } from "@/lib/profile-photo";
 import { radius, space } from "@/theme/tokens";
 
@@ -20,30 +16,34 @@ import { Text } from "./text";
 
 /**
  * The profile-photo camera, in the manner of the Aadhaar face capture: the front
- * camera, live, with a face circle. Google's ML Kit looks at the preview, on the
- * phone, and the ring goes green only while exactly one face is in the middle of the
- * circle, close enough and looking straight at the camera; only then can the photo
- * be taken. The photo is shown back in the circle to keep or retake. There is no
- * gallery: the point is a face taken there and then.
+ * camera, live, with a face circle. The ring goes green only while one face is in the
+ * middle of the circle and close enough; only then can the photo be taken. The photo
+ * is shown back in the circle to keep or retake. There is no gallery: the point is a
+ * face taken there and then.
  *
- * Built for cheap phones: detection runs natively on small preview frames in ML Kit's
- * fast mode (frames it cannot keep up with are dropped, the preview is never held up),
- * and the screen re-renders only when what it says changes, not on every frame.
+ * Light enough for any phone, and for Expo Go: a few times a second the camera takes
+ * a quick still, it is shrunk to 120 pixels, and a small JavaScript face finder (pico,
+ * lib/face) says where the face is. Nothing native beyond expo-camera and
+ * expo-image-manipulator, no tracking of eyes or mouth.
  *
- * The photo is kept as the preview showed it, mirrored like a selfie. Its face is found
- * again in the photo itself and a square around it kept, 640 px; the website stores it
- * as a small WebP.
+ * The photo kept is the last still in which the face was right, so what is saved is a
+ * face that was in the circle. It is mirrored, as the preview showed it; a square
+ * around the face is kept at 640 px and the website stores it as a small WebP.
  *
- * Loaded lazily (profile-photo-host.tsx), and only on a build that has the camera:
- * importing VisionCamera or the detector on one that does not would fail as they load.
+ * Loaded lazily (profile-photo-host.tsx), and only on a build that has the camera.
  */
 
 const GREEN = "#22c55e";
 const SCRIM = "rgba(6, 10, 20, 0.74)";
 const OUT = 640;
-/** Frames in a row a face must be right (or wrong) for before the ring changes: no flicker. */
-const STEADY = 2;
-const LOST = 3;
+/** The still the face is looked for in. */
+const PROBE = 120;
+/** Between looks, at the least. A slow phone simply looks less often. */
+const PAUSE_MS = 150;
+/** A still in which the face was right, kept this long for the shutter. */
+const FRESH_MS = 2500;
+/** Looks in a row without the face before the ring stops being green: no flicker. */
+const LOST = 2;
 
 const LEAD: Record<CaptureReason, string> = {
   first: "Add a live photo, so the office can see who is on duty.",
@@ -52,42 +52,53 @@ const LEAD: Record<CaptureReason, string> = {
 };
 
 /** What the ring is saying. */
-type Fit = "none" | "many" | "far" | "near" | "off" | "turn" | "ok";
+type Fit = "none" | "many" | "far" | "near" | "off" | "ok";
 const HINT: Record<Fit, string> = {
   none: "Look at the camera and fit your face in the circle.",
   many: "Only you in the photo, please.",
   far: "Move a little closer.",
   near: "Move back a little.",
   off: "Bring your face to the middle of the circle.",
-  turn: "Look straight at the camera.",
   ok: "Hold still, and take the photo.",
 };
 
 type Shot = { uri: string };
+/** A still in which the face was right: where it is, and the face as fractions of it. */
+type Good = { uri: string; face: FoundFace; at: number };
 
 /**
- * Where the detector's results go. One camera screen is open at a time, and it sets
- * this while it is mounted; the native output is made once and calls through here.
+ * How a face found in a still sits in the circle. The preview shows the still's frame
+ * scaled to cover the screen, so a fraction of the still maps onto the screen through
+ * that scale.
  */
-let listener: ((faces: Face[]) => void) | null = null;
-
-/** How a detected face (in screen points) sits in the circle. */
-function fitOf(faces: Face[], cx: number, cy: number, r: number): Fit {
+function fitOf(faces: FoundFace[], aspect: number, view: { w: number; h: number }, cx: number, cy: number, r: number): Fit {
   if (faces.length === 0) return "none";
-  if (faces.length > 1) {
-    // A second face far smaller than the first is someone in the background: allowed.
-    const sizes = faces.map((f) => f.bounds.width).sort((a, b) => b - a);
-    if (sizes[1]! > sizes[0]! * 0.6) return "many";
-  }
-  const face = faces.reduce((a, b) => (b.bounds.width > a.bounds.width ? b : a));
-  const { x, y, width, height } = face.bounds;
-  const fx = x + width / 2;
-  const fy = y + height / 2;
-  if (width < r * 0.85) return "far";
-  if (width > r * 1.9) return "near";
-  if (Math.hypot(fx - cx, fy - cy) > r * 0.28) return "off";
-  if (Math.abs(face.yawAngle) > 18 || Math.abs(face.rollAngle) > 15 || Math.abs(face.pitchAngle) > 20) return "turn";
+  const main = faces.reduce((a, b) => (b.size > a.size ? b : a));
+  // A face far smaller than the main one is someone in the background: allowed.
+  if (faces.some((f) => f !== main && f.size > main.size * 0.6)) return "many";
+  // The still is `aspect` wide per unit tall; cover-scale it onto the view.
+  const pw = 1;
+  const ph = 1 / aspect;
+  const s = Math.max(view.w / pw, view.h / ph);
+  const fx = view.w / 2 + (main.x * pw - pw / 2) * s;
+  const fy = view.h / 2 + (main.y * ph - ph / 2) * s;
+  const side = main.size * pw * s;
+  if (side < r * 0.8) return "far";
+  if (side > r * 1.9) return "near";
+  if (Math.hypot(fx - cx, fy - cy) > r * 0.3) return "off";
   return "ok";
+}
+
+/** On Android, a 4:3 still of about a megapixel: quick to take on a cheap phone, plenty for a face. */
+function pickSize(sizes: string[]): string | undefined {
+  const parsed = sizes
+    .map((s) => {
+      const m = /^(\d+)x(\d+)$/.exec(s);
+      return m ? { s, w: Math.max(+m[1]!, +m[2]!), h: Math.min(+m[1]!, +m[2]!) } : null;
+    })
+    .filter((x): x is { s: string; w: number; h: number } => !!x && Math.abs(x.w / x.h - 4 / 3) < 0.02);
+  const fit = parsed.filter((x) => x.w >= 1024).sort((a, b) => a.w - b.w)[0];
+  return (fit ?? parsed.sort((a, b) => b.w - a.w)[0])?.s;
 }
 
 export default function ProfilePhotoCamera({
@@ -101,14 +112,16 @@ export default function ProfilePhotoCamera({
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const permission = useCameraPermission();
-  const device = useCameraDevice("front");
-  const camera = useRef<CameraRef | null>(null);
+  const [permission, requestPermission] = useCameraPermissions();
+  const camera = useRef<CameraView>(null);
   const [view, setView] = useState({ w: width, h: height });
+  const [cameraReady, setCameraReady] = useState(false);
+  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
   const [fit, setFit] = useState<Fit>("none");
   const [busy, setBusy] = useState<"shooting" | "saving" | null>(null);
   const [shot, setShot] = useState<Shot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const good = useRef<Good | null>(null);
 
   // The circle: centred across, a little above the middle, so the buttons have room.
   const r = Math.min(view.w * 0.37, 165);
@@ -116,81 +129,79 @@ export default function ProfilePhotoCamera({
   const cy = Math.max(insets.top + 150 + r, view.h * 0.42);
   const ready = fit === "ok";
 
-  // The detector calls back with every frame it reads. What it says is folded into
-  // `fit` here, and state changes only when that changes (after a few frames agree).
-  const circle = useRef({ cx, cy, r });
-  const streak = useRef<{ fit: Fit; count: number; shown: Fit }>({ fit: "none", count: 0, shown: "none" });
+  const onReady = () => {
+    setCameraReady(true);
+    if (Platform.OS !== "android" || pictureSize) return;
+    void camera.current
+      ?.getAvailablePictureSizesAsync()
+      .then((sizes) => setPictureSize(pickSize(sizes)))
+      .catch(() => undefined);
+  };
+
+  // Looking for the face: a quick still, shrunk, searched; again, until the photo is taken.
   useEffect(() => {
-    circle.current = { cx, cy, r };
-  }, [cx, cy, r]);
-  useEffect(() => {
-    listener = (faces) => {
-      const cam = camera.current;
-      if (!cam?.preview) return;
-      const inView = faces.length ? transformFacesToPreviewCoordinates(faces, cam) : faces;
-      const c = circle.current;
-      const next = fitOf(inView, c.cx, c.cy, c.r);
-      const s = streak.current;
-      s.count = next === s.fit ? s.count + 1 : 1;
-      s.fit = next;
-      // Green needs STEADY frames in a row; leaving green needs LOST, so a single
-      // missed frame on a slow phone does not blink the ring.
-      const needed = next === "ok" ? STEADY : s.shown === "ok" ? LOST : 1;
-      if (s.count >= needed && s.shown !== next) {
-        s.shown = next;
+    if (!cameraReady || shot || !permission?.granted) return;
+    let alive = true;
+    let misses = 0;
+    let shown = "none" as Fit;
+    const show = (next: Fit) => {
+      if (next !== shown) {
+        shown = next;
         setFit(next);
       }
     };
+    void (async () => {
+      while (alive) {
+        const started = Date.now();
+        try {
+          const pic = await camera.current?.takePictureAsync({ quality: 0.6, shutterSound: false });
+          if (!alive || !pic) break;
+          const small = await ImageManipulator.manipulate(pic.uri).resize({ width: PROBE }).renderAsync();
+          const probe = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
+          if (!alive || !probe.base64) break;
+          const { faces } = findFaces(probe.base64, 25, 0.25);
+          const next = fitOf(faces, probe.width / probe.height, view, cx, cy, r);
+          if (next === "ok") {
+            misses = 0;
+            good.current = { uri: pic.uri, face: faces.reduce((a, b) => (b.size > a.size ? b : a)), at: Date.now() };
+            show("ok");
+          } else if (shown === "ok" && ++misses < LOST) {
+            // One look without it is not enough to take the green away.
+          } else {
+            show(next);
+          }
+        } catch {
+          // A still that failed (the camera busy, or closing): look again.
+        }
+        await new Promise((done) => setTimeout(done, Math.max(PAUSE_MS, 400 - (Date.now() - started))));
+      }
+    })();
     return () => {
-      listener = null;
+      alive = false;
     };
-  }, []);
-
-  // Made once: the detector runs natively on small preview frames, fast mode.
-  const detector = useMemo(
-    () =>
-      createFaceDetectorOutput({
-        performanceMode: "fast",
-        cameraFacing: "front",
-        mirrorMode: "auto",
-        autoMode: true,
-        outputResolution: "preview",
-        minFaceSize: 0.15,
-        onFacesDetected: (faces) => listener?.(faces),
-        onError: () => undefined,
-      }),
-    [],
-  );
-  const photoOutput = usePhotoOutput({ targetResolution: CommonResolutions.HD_4_3, qualityPrioritization: "speed", quality: 0.92 });
-  const outputs = useMemo(() => [detector, photoOutput], [detector, photoOutput]);
+  }, [cameraReady, shot, permission?.granted, view, cx, cy, r]);
 
   const take = async () => {
-    if (!ready || busy) return;
+    const g = good.current;
+    if (!ready || busy || !g || Date.now() - g.at > FRESH_MS) return;
     setBusy("shooting");
     setError(null);
     try {
-      const photo = await photoOutput.capturePhoto({}, {});
-      // Upright, and mirrored as the preview was: the photo looks as the person saw it.
-      const image = await photo.toImageAsync();
-      photo.dispose();
-      // Find the face in the photo itself, and keep a square around it with room for
-      // hair, chin and a little of the shoulders.
-      const full = await image.saveToTemporaryFileAsync("jpg", 92);
-      const faces = createImageFaceDetector({ performanceMode: "fast" }).detectFaces(`file://${full}`);
-      const face = faces.length ? faces.reduce((a, b) => (b.bounds.width > a.bounds.width ? b : a)) : null;
-      if (!face) {
-        setError("Your face could not be seen clearly. Try again in better light.");
-        return;
-      }
-      const side = Math.min(image.width, image.height, Math.max(face.bounds.width, face.bounds.height) * 1.9);
-      const fx = face.bounds.x + face.bounds.width / 2;
-      const fy = face.bounds.y + face.bounds.height / 2;
-      const x0 = Math.max(0, Math.min(image.width - side, fx - side / 2));
-      const y0 = Math.max(0, Math.min(image.height - side, fy - side / 2 - face.bounds.height * 0.08));
-      const square = await image.cropAsync(Math.round(x0), Math.round(y0), Math.round(x0 + side), Math.round(y0 + side));
-      const small = await square.resizeAsync(OUT, OUT);
-      const path = await small.saveToTemporaryFileAsync("jpg", 82);
-      setShot({ uri: `file://${path}` });
+      // The still in which the face was right, upright, with a square around the face.
+      const full = await ImageManipulator.manipulate(g.uri).renderAsync();
+      const W = full.width;
+      const H = full.height;
+      const side = Math.min(W, H, g.face.size * W * 1.9);
+      const fx = g.face.x * W;
+      const fy = g.face.y * H;
+      const x0 = Math.max(0, Math.min(W - side, fx - side / 2));
+      const y0 = Math.max(0, Math.min(H - side, fy - side / 2 - g.face.size * W * 0.08));
+      const square = await ImageManipulator.manipulate(full)
+        .crop({ originX: Math.round(x0), originY: Math.round(y0), width: Math.round(side), height: Math.round(side) })
+        .resize({ width: OUT, height: OUT })
+        .renderAsync();
+      const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
+      setShot({ uri: saved.uri });
     } catch {
       setError("The photo could not be taken. Try again.");
     } finally {
@@ -199,9 +210,9 @@ export default function ProfilePhotoCamera({
   };
 
   const retake = () => {
+    good.current = null;
     setShot(null);
     setError(null);
-    streak.current = { fit: "none", count: 0, shown: "none" };
     setFit("none");
   };
 
@@ -215,20 +226,21 @@ export default function ProfilePhotoCamera({
     else setError(result.error);
   };
 
-  const granted = permission.hasPermission;
+  const granted = permission?.granted;
 
   return (
     <View style={styles.root} onLayout={(e) => setView({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-      {granted && device ? (
-        <Camera
+      {granted && !shot ? (
+        <CameraView
           ref={camera}
           style={StyleSheet.absoluteFill}
-          device={device}
-          isActive={!shot}
-          outputs={outputs}
-          mirrorMode="auto"
-          resizeMode="cover"
-          onError={() => setError("The camera could not start. Close this and try again.")}
+          facing="front"
+          mirror
+          animateShutter={false}
+          ratio="4:3"
+          pictureSize={pictureSize}
+          onCameraReady={onReady}
+          onMountError={() => setError("The camera could not start. Close this and try again.")}
         />
       ) : null}
 
@@ -263,23 +275,17 @@ export default function ProfilePhotoCamera({
         </Text>
       </View>
 
-      {!granted ? (
+      {!permission ? null : !granted ? (
         <View style={styles.ask}>
           <CameraIcon size={40} color="#fff" strokeWidth={1.8} />
           <Text variant="label" tone="inverse" style={styles.center}>
             NBSS needs the camera to take your profile photo. Nothing else uses it.
           </Text>
-          {permission.canRequestPermission ? (
-            <Action label="Allow camera" onPress={() => void permission.requestPermission()} primary />
+          {permission.canAskAgain ? (
+            <Action label="Allow camera" onPress={() => void requestPermission()} primary />
           ) : (
             <Action label="Open settings" onPress={() => void Linking.openSettings()} primary />
           )}
-        </View>
-      ) : !device ? (
-        <View style={styles.ask}>
-          <Text variant="label" tone="inverse" style={styles.center}>
-            This phone has no front camera NBSS can use.
-          </Text>
         </View>
       ) : (
         <View style={[styles.bottom, { top: cy + r + space[5], paddingBottom: insets.bottom + space[5] }]}>

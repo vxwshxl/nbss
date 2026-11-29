@@ -193,6 +193,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "expo-secure-store",
     "expo-task-manager",
+    [
+      "expo-camera",
+      {
+        cameraPermission:
+          "NBSS takes your profile photo live with the camera, so the control room can see who is on duty. It is used for nothing else.",
+        // A still photo only: no microphone permission on either platform.
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     // Google Maps on Android: the key is written into AndroidManifest.xml at prebuild
     // (plugins/with-android-maps-key.js explains why not react-native-maps' own plugin).
     // The same key the console uses, restricted to this package in Google Cloud.

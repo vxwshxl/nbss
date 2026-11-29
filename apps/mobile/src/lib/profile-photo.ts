@@ -1,4 +1,5 @@
-import { PermissionsAndroid, Platform, TurboModuleRegistry } from "react-native";
+import { requireOptionalNativeModule } from "expo";
+import { Platform } from "react-native";
 
 import { WEB_URL } from "./config";
 import { supabase } from "./supabase";
@@ -14,28 +15,16 @@ import { supabase } from "./supabase";
  */
 
 /**
- * Whether this build can take the photo. The camera (VisionCamera), the face detector
- * (ML Kit) and the image tools are native Nitro modules, so a build made before they
- * were added has none of them, and the app must not ask for (or insist on) a photo it
- * cannot take. On the web there is no camera step at all: the photo is a phone thing.
- *
- * Nitro's own JavaScript throws as it loads where its native half is missing, so its
- * TurboModule is looked up first (which does not throw), and Nitro is loaded only once
- * that is known to be there.
+ * Whether this build can take the photo. The camera (expo-camera) and the image tools
+ * (expo-image-manipulator) are native modules, both in Expo Go and in builds from
+ * 1.4.0; a build made before them has neither, and the app must not ask for (or
+ * insist on) a photo it cannot take. Finding the face is plain JavaScript (lib/face),
+ * so it needs nothing native. On the web there is no camera step: the photo is a
+ * phone thing.
  */
-let supported: boolean | null = null;
 export function cameraSupported(): boolean {
-  if (supported != null) return supported;
-  supported = false;
-  if (Platform.OS === "web" || TurboModuleRegistry.get("NitroModules") == null) return supported;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only once its native half is known to exist
-    const { NitroModules } = require("react-native-nitro-modules") as typeof import("react-native-nitro-modules");
-    supported = ["CameraFactory", "FaceDetectorFactory", "ImageFactory"].every((name) => NitroModules.hasHybridObject(name));
-  } catch {
-    supported = false;
-  }
-  return supported;
+  if (Platform.OS === "web") return false;
+  return requireOptionalNativeModule("ExpoCamera") != null && requireOptionalNativeModule("ExpoImageManipulator") != null;
 }
 
 /**
@@ -45,33 +34,24 @@ export function cameraSupported(): boolean {
  */
 export type CameraPermission = "granted" | "denied" | "blocked" | "unavailable";
 
-/** Set when Android last answered "never ask again", which a plain check cannot see. */
-let blockedOnAndroid = false;
+/** expo-camera, loaded only on a build known to have it (it fails as it loads where it does not). */
+function expoCamera(): typeof import("expo-camera") {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- see above
+  return require("expo-camera") as typeof import("expo-camera");
+}
 
 export async function cameraPermission(): Promise<CameraPermission> {
   if (!cameraSupported()) return "unavailable";
-  if (Platform.OS === "android") {
-    const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.CAMERA).catch(() => false);
-    if (granted) blockedOnAndroid = false;
-    return granted ? "granted" : blockedOnAndroid ? "blocked" : "denied";
-  }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only on a build known to have the camera
-  const { VisionCamera } = require("react-native-vision-camera") as typeof import("react-native-vision-camera");
-  const status = VisionCamera.cameraPermissionStatus;
-  return status === "authorized" ? "granted" : status === "not-determined" ? "denied" : "blocked";
+  const p = await expoCamera().Camera.getCameraPermissionsAsync().catch(() => null);
+  if (!p) return "denied";
+  return p.granted ? "granted" : p.canAskAgain ? "denied" : "blocked";
 }
 
 /** Asks for the camera; true when it is allowed afterwards. */
 export async function askCameraPermission(): Promise<boolean> {
   if (!cameraSupported()) return false;
-  if (Platform.OS === "android") {
-    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA).catch(() => null);
-    blockedOnAndroid = result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
-    return result === PermissionsAndroid.RESULTS.GRANTED;
-  }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports -- only on a build known to have the camera
-  const { VisionCamera } = require("react-native-vision-camera") as typeof import("react-native-vision-camera");
-  return VisionCamera.requestCameraPermission();
+  const p = await expoCamera().Camera.requestCameraPermissionsAsync().catch(() => null);
+  return !!p?.granted;
 }
 
 export type UploadResult = { ok: true; key: string } | { ok: false; error: string };
