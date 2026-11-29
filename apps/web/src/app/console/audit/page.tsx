@@ -86,13 +86,18 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     }
   }
   const people = [...new Set([...raw.map(personId).filter((x): x is string => !!x), ...inside])];
+  // A change the database recorded on its own (a phone's permissions, say) carries the
+  // actor's employee code but no id: those people are found by their code instead.
+  const codes = [...new Set(raw.filter((r) => !personId(r) && r.actor_code).map((r) => r.actor_code!))];
   const places = [...new Set([...raw.map(siteId).filter((x): x is string => !!x), ...inside])];
   const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 200) }, (_, i) => xs.slice(i * 200, i * 200 + 200));
-  const [who, where] = await Promise.all([
+  const [who, byCode, where] = await Promise.all([
     Promise.all(chunks(people).map((ids) => supabase.from("profiles").select("id, full_name, phone, employee_code").in("id", ids))).then((rs) => rs.flatMap((x) => x.data ?? [])),
+    Promise.all(chunks(codes).map((cs) => supabase.from("profiles").select("id, full_name, phone, employee_code").in("employee_code", cs))).then((rs) => rs.flatMap((x) => x.data ?? [])),
     Promise.all(chunks(places).map((ids) => supabase.from("sites").select("id, name").in("id", ids))).then((rs) => rs.flatMap((x) => x.data ?? [])),
   ]);
   const personBy = new Map(who.map((p) => [p.id, p]));
+  const codeBy = new Map(byCode.map((p) => [p.employee_code, p]));
   const siteBy = new Map(where.map((s) => [s.id, s.name]));
   const names: Record<string, string> = {};
   for (const id of inside) {
@@ -103,12 +108,12 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   }
 
   const rows: AuditRow[] = raw.map((r) => {
-    const p = personBy.get(personId(r) ?? "");
+    const p = personBy.get(personId(r) ?? "") ?? (r.actor_code ? codeBy.get(r.actor_code) : undefined);
     const site = siteBy.get(siteId(r) ?? "");
     return {
       id: r.id,
       actor_code: r.actor_code ?? p?.employee_code ?? null,
-      who: p ? { name: p.full_name, phone: p.phone } : null,
+      who: p ? { name: p.full_name, phone: p.phone, code: p.employee_code } : null,
       site: site ?? null,
       action: r.action,
       entity: r.entity,

@@ -32,7 +32,7 @@ export type AuditRow = {
   id: number;
   actor_code: string | null;
   /** The person the entry is about, by name (the page resolves it). */
-  who: { name: string; phone: string | null } | null;
+  who: { name: string; phone: string | null; code: string | null } | null;
   /** The site it happened at, by name. */
   site: string | null;
   action: string;
@@ -415,6 +415,7 @@ export function AuditWorkspace({ rows, names }: { rows: AuditRow[]; names: Recor
       matchesSearch(query, [
         r.who?.name,
         r.who?.phone,
+        r.who?.code,
         r.actor_code,
         r.site,
         r.action,
@@ -565,7 +566,8 @@ function Entry({ r, names, open, onToggle }: { r: AuditRow; names: Record<string
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[14px] leading-snug">
-            <span className={cn("font-semibold", !r.who && !r.actor_code && "text-muted-foreground")}>{actor}</span>{" "}
+            <span className={cn("font-semibold", !r.who && !r.actor_code && "text-muted-foreground")}>{actor}</span>
+            {r.who?.phone && <span className="font-mono text-[13px] text-muted-foreground"> · {r.who.phone}</span>}{" "}
             {change ? (
               <>
                 <span className="text-muted-foreground">
@@ -585,13 +587,14 @@ function Entry({ r, names, open, onToggle }: { r: AuditRow; names: Record<string
               {change ? "Change" : "Event"}
             </span>
           </p>
+          {/* Their employee code on a line of its own, so who it was reads at a glance. */}
+          {r.who && (r.who.code ?? r.actor_code) && <p className="mt-0.5 font-mono text-xs font-medium text-foreground/70">{r.who.code ?? r.actor_code}</p>}
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             <time dateTime={r.created_at} title={dateTime(r.created_at)} className="tabular-nums">
               {clock(r.created_at)}
             </time>
             {r.site && <span>· {r.site}</span>}
             {r.ip && <span className="font-mono">· {r.ip}</span>}
-            {r.who?.phone && <span className="font-mono">· {r.who.phone}</span>}
           </p>
           {line && !open && <p className="mt-1 truncate text-[13px] text-muted-foreground">{line}</p>}
         </div>
