@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { currentProfile } from "@/lib/auth";
-import { getObject } from "@/lib/r2";
+import { getObject, objectExists } from "@/lib/r2";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -39,7 +39,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   if (!profile?.photo_key) return new NextResponse("No photo", { status: 404 });
 
   const object = await getObject(profile.photo_key);
-  if (!object?.Body) return new NextResponse("No photo", { status: 404 });
+  if (!object?.Body) {
+    // The file is gone from the bucket (deleted by hand, say) while the profile still
+    // names it: that is no photo. The key is cleared, only if it is still the same one
+    // (never a photo saved a moment ago), so the person is asked for a new photo and
+    // every screen falls back to their Google photo or initials (realtime carries it).
+    // Only when R2 says the file does not exist: a failure to reach it clears nothing.
+    if ((await objectExists(profile.photo_key)) === false) {
+      await supabaseAdmin().from("profiles").update({ photo_key: null }).eq("id", id).eq("photo_key", profile.photo_key);
+      return new NextResponse("No photo", { status: 404, headers: { "x-photo": "missing" } });
+    }
+    return new NextResponse("Photo unavailable", { status: 503 });
+  }
 
   const bytes = await object.Body.transformToByteArray();
   return new NextResponse(bytes.buffer as ArrayBuffer, {

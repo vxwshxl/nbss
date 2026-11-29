@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { AppState } from "react-native";
 
 import { useAuth } from "./auth";
-import { cameraSupported, fetchPhotos, isGooglePhoto, photoUrl, restoreGooglePhoto } from "./profile-photo";
+import { cameraSupported, fetchPhotos, isGooglePhoto, ownPhotoMissing, photoUrl, restoreGooglePhoto } from "./profile-photo";
 import { supabase } from "./supabase";
 
 /**
@@ -168,6 +168,36 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
     void refresh();
     return null;
   }, [profile?.avatar_url, myId, refresh, setPhotos]);
+
+  // Your own live photo, checked to be really there: on launch and whenever the app
+  // comes back to the front. Gone from the bucket (deleted by hand) while the profile
+  // still names it, it is no photo: the website clears the key, the map falls back to
+  // the Google photo (if any), the profile is read again, and the camera is asked for
+  // like the first time (checking in and out waits for it again).
+  const myKey = profile?.photo_key ?? null;
+  const myGoogle = profile?.avatar_url && isGooglePhoto(profile.avatar_url) ? profile.avatar_url : null;
+  useEffect(() => {
+    if (!myId || !myKey) return;
+    let cancelled = false;
+    const check = async () => {
+      if (!(await ownPhotoMissing(myId, myKey)) || cancelled) return;
+      setPhotos((prev) => {
+        const next = { ...prev };
+        if (myGoogle) next[myId] = myGoogle;
+        else delete next[myId];
+        return next;
+      });
+      void refresh();
+    };
+    void check();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void check();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [myId, myKey, myGoogle, refresh, setPhotos]);
 
   // Asked once per launch (and per person signing in), after an update or a new sign-in alike.
   const askedFor = useRef<string | null>(null);

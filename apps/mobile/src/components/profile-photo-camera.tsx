@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Camera as CameraIcon, RotateCcw, X } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Linking, Platform, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -69,23 +69,22 @@ type Shot = { uri: string; base64: string };
 /** A still in which the face was right: where it is, and the face as fractions of it. */
 type Good = { uri: string; face: FoundFace; at: number };
 
+/** Where the camera's picture is on screen. */
+type Box = { x: number; y: number; w: number; h: number };
+
 /**
- * How a face found in a still sits in the circle. The preview shows the still's frame
- * scaled to cover the screen, so a fraction of the still maps onto the screen through
- * that scale.
+ * How a face found in a still sits in the circle. The camera view is given the
+ * still's own shape (see `box`), so the preview fills it exactly however the platform
+ * scales it, and a fraction of the still is the same fraction of the box.
  */
-function fitOf(faces: FoundFace[], aspect: number, view: { w: number; h: number }, cx: number, cy: number, r: number): Fit {
+function fitOf(faces: FoundFace[], box: Box, cx: number, cy: number, r: number): Fit {
   if (faces.length === 0) return "none";
   const main = faces.reduce((a, b) => (b.size > a.size ? b : a));
   // A face far smaller than the main one is someone in the background: allowed.
   if (faces.some((f) => f !== main && f.size > main.size * 0.6)) return "many";
-  // The still is `aspect` wide per unit tall; cover-scale it onto the view.
-  const pw = 1;
-  const ph = 1 / aspect;
-  const s = Math.max(view.w / pw, view.h / ph);
-  const fx = view.w / 2 + (main.x * pw - pw / 2) * s;
-  const fy = view.h / 2 + (main.y * ph - ph / 2) * s;
-  const side = main.size * pw * s;
+  const fx = box.x + main.x * box.w;
+  const fy = box.y + main.y * box.h;
+  const side = main.size * box.w;
   if (side < r * 0.8) return "far";
   if (side > r * 1.9) return "near";
   if (Math.hypot(fx - cx, fy - cy) > r * 0.3) return "off";
@@ -143,6 +142,17 @@ export default function ProfilePhotoCamera({
   const cy = Math.max(insets.top + 150 + r, view.h * 0.42);
   const ready = fit === "ok";
 
+  // The camera view has the still's own shape (tall: height over width), so on every
+  // platform the preview fills it exactly, neither cropped nor letterboxed, and a point
+  // of the still is the same point on screen. Android takes 4:3 stills; iOS 16:9 at
+  // 1280x720, else 4:3. Centred on the circle, full width.
+  const tall = (() => {
+    const m = pictureSize ? /^(\d+)x(\d+)$/.exec(pictureSize) : null;
+    if (m) return Math.max(+m[1]!, +m[2]!) / Math.min(+m[1]!, +m[2]!);
+    return 4 / 3;
+  })();
+  const box = useMemo<Box>(() => ({ x: 0, y: cy - (view.w * tall) / 2, w: view.w, h: view.w * tall }), [cy, view.w, tall]);
+
   // The face finder's cascade is unpacked once; do it while the camera starts.
   useEffect(() => {
     const t = setTimeout(warmFaceFinder, 0);
@@ -180,7 +190,7 @@ export default function ProfilePhotoCamera({
           const probe = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
           if (!alive || !probe.base64) break;
           const { faces } = findFaces(probe.base64, SELFIE);
-          const next = fitOf(faces, probe.width / probe.height, view, cx, cy, r);
+          const next = fitOf(faces, box, cx, cy, r);
           if (next === "ok") {
             misses = 0;
             good.current = { uri: pic.uri, face: faces.reduce((a, b) => (b.size > a.size ? b : a)), at: Date.now() };
@@ -199,7 +209,7 @@ export default function ProfilePhotoCamera({
     return () => {
       alive = false;
     };
-  }, [cameraReady, shot, permission?.granted, view, cx, cy, r]);
+  }, [cameraReady, shot, permission?.granted, box, cx, cy, r]);
 
   const take = async () => {
     const g = good.current;
@@ -256,7 +266,8 @@ export default function ProfilePhotoCamera({
       {granted && !shot ? (
         <CameraView
           ref={camera}
-          style={StyleSheet.absoluteFill}
+          // The still's own shape, centred on the circle: see `box`.
+          style={[styles.camera, { left: box.x, top: box.y, width: box.w, height: box.h }]}
           facing="front"
           mirror
           animateShutter={false}
@@ -397,6 +408,7 @@ function Action({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#060a14" },
+  camera: { position: "absolute" },
   top: { position: "absolute", left: 0, right: 0, top: 0, paddingHorizontal: space[5], gap: space[1.5] },
   close: {
     alignSelf: "flex-start",

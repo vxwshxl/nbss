@@ -119,6 +119,26 @@ export async function fetchPhotos(token: string): Promise<Record<string, string>
   }
 }
 
+/**
+ * Whether the signed-in person's live photo has gone from the bucket (deleted by
+ * hand, say) while their profile still names it. Asking for it is what tells the
+ * website, which then clears the key; true only on that answer, never on a failed
+ * request, so a weak signal never counts as "no photo".
+ */
+export async function ownPhotoMissing(id: string, key: string): Promise<boolean> {
+  if (!WEB_URL || isGooglePhoto(key)) return false;
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return false;
+  try {
+    // A fresh address each time, so no cache answers for the bucket.
+    const res = await fetch(`${photoUrl(id, key)}&check=${Date.now()}`, { headers: { authorization: `Bearer ${token}` } });
+    return res.status === 404 && res.headers.get("x-photo") === "missing";
+  } catch {
+    return false;
+  }
+}
+
 /** A map value that is a Google photo's address rather than a live photo's key. */
 export function isGooglePhoto(value: string): boolean {
   return value.startsWith("https://");

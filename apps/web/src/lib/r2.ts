@@ -3,6 +3,7 @@ import "server-only";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
   S3Client,
   type GetObjectCommandOutput,
@@ -65,6 +66,21 @@ export async function putObject(
   await r2().send(
     new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }),
   );
+}
+
+/**
+ * Whether an object is there: true, false only when R2 says it does not exist, and
+ * null when it could not tell (a network failure is not "gone").
+ */
+export async function objectExists(key: string): Promise<boolean | null> {
+  try {
+    await r2().send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
+    return true;
+  } catch (err) {
+    const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (e.$metadata?.httpStatusCode === 404 || e.name === "NotFound" || e.name === "NoSuchKey") return false;
+    return null;
+  }
 }
 
 /** Best effort: an object already gone is not an error. */
