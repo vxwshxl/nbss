@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Map as MapIcon, MapPinOff, Pause, Phone, Play, Radar, Search, Smartphone, TriangleAlert, X } from "lucide-react";
 
 import { PersonPreviewDialog } from "@/components/console/person-preview";
-import { useDpLookup } from "@/components/dp";
+import { DpImg, useDpLookup } from "@/components/dp";
 import { ALL_SITES, DutyLine, RouteStats, RouteTimeline, SiteFilter, WakeButton, routeEvents, useShiftSos, type Duty } from "@/components/tracking/route-panel";
 import { focusLiveGuard } from "@/components/tracking/live-handoff";
 import { ROUTE_HUES, RoutesOverview } from "@/components/tracking/routes-overview";
@@ -368,13 +368,20 @@ export function RouteHistory({
                   // The list sits under the map on narrow screens: bring the map back into view.
                   if (window.matchMedia("(max-width: 1279px)").matches) window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
-                className={cn("w-full px-3 py-2.5 text-left hover:bg-muted/60", selected === s.attendanceId && "bg-sky-50 ring-1 ring-sky-500/30 ring-inset dark:bg-sky-500/10")}
+                className={cn("flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/60", selected === s.attendanceId && "bg-sky-50 ring-1 ring-sky-500/30 ring-inset dark:bg-sky-500/10")}
               >
+                {/* The ring is the route's colour on the map. */}
+                <span
+                  className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-semibold text-white ring-2 ring-offset-1 ring-offset-card"
+                  style={{ background: hueOf(s.attendanceId), ["--tw-ring-color" as string]: hueOf(s.attendanceId) }}
+                  aria-hidden
+                >
+                  {initials(s.guardName)}
+                  <DpImg id={s.guardId} />
+                </span>
+                <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="size-2.5 shrink-0 rounded-full" style={{ background: hueOf(s.attendanceId) }} aria-hidden />
-                    <span className="truncate font-medium">{s.guardName}</span>
-                  </span>
+                  <span className="truncate font-medium">{s.guardName}</span>
                   {!s.checkOutAt ? (
                     <SignalChip state={guardState(position(s), false, now)} />
                   ) : (
@@ -391,6 +398,7 @@ export function RouteHistory({
                     <TriangleAlert className="size-3 shrink-0" /> {s.deviceFlag === "shared_device" ? "Another guard's phone" : "Unapproved phone"}
                   </span>
                 )}
+                </span>
               </button>
             </li>
           ))}
@@ -489,10 +497,31 @@ export function RouteHistory({
           <>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <div className="p-4 pb-3">
-                <div className="flex items-start gap-2">
-                  <button type="button" onClick={() => setProfileId(shift.guardId)} className="block min-w-0 flex-1 truncate text-left font-semibold hover:underline">
-                    {shift.guardName}
+                <div className="flex items-start gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setProfileId(shift.guardId)}
+                    aria-label={`${shift.guardName}: full profile`}
+                    className="press relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full text-base font-semibold text-white"
+                    style={{ background: hueOf(shift.attendanceId) }}
+                  >
+                    {initials(shift.guardName)}
+                    <DpImg id={shift.guardId} />
                   </button>
+                  <div className="min-w-0 flex-1">
+                    <button type="button" onClick={() => setProfileId(shift.guardId)} className="block max-w-full truncate text-left font-semibold hover:underline">
+                      {shift.guardName}
+                    </button>
+                    <p className="truncate text-xs text-muted-foreground">
+                      <span className="font-mono">{shift.guardCode}</span> · {shift.siteName}
+                    </p>
+                    {!shift.checkOutAt && (
+                      <span className="mt-1 flex flex-wrap gap-1.5">
+                        <span className="rounded-full bg-emerald-600/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">On duty</span>
+                        <SignalChip state={guardState(position(shift), false, now)} />
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -505,15 +534,6 @@ export function RouteHistory({
                     <X className="size-4" />
                   </button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  <span className="font-mono">{shift.guardCode}</span> · {shift.siteName}
-                </p>
-                {!shift.checkOutAt && (
-                  <span className="mt-1 flex flex-wrap gap-1.5">
-                    <span className="rounded-full bg-emerald-600/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">On duty</span>
-                    <SignalChip state={guardState(position(shift), false, now)} />
-                  </span>
-                )}
               </div>
               <div className="border-t border-app-line-soft">
                 <DutyLine duty={shift.duty} now={now} past={!!shift.checkOutAt} />
