@@ -296,11 +296,14 @@ export function GateScene({ height = 220, style }: { height?: number; style?: Vi
                 <Rect x={666} y={168} width={16} height={64} rx={1.5} fill="#94a3b8" />
                 <Circle cx={670} cy={200} r={1.4} fill="#334155" />
                 <Rect x={640} y={128} width={10} height={12} rx={2} fill="#475569" />
-                <G transform="translate(570 232)">
-                  <Guard torch />
-                </G>
+                {/* The near road, drawn before the guard who stands on it, so his boots are
+                    not cut off at the kerb; a soft glow lifts him off the dark wall behind. */}
                 <Rect x={0} y={232} width={800} height={68} fill="#0d1512" />
                 <Rect x={0} y={232} width={800} height={3} fill="#24372f" />
+                <Circle cx={570} cy={206} r={34} fill="url(#gs-glow)" opacity={0.35} />
+                <G transform="translate(570 236)">
+                  <Guard torch />
+                </G>
                 {Array.from({ length: 22 }, (_, i) => (
                   <Rect key={i} x={i * 48} y={267} width={26} height={2.5} rx={1.25} fill="#4b6b5d" />
                 ))}

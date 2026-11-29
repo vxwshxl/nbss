@@ -53,16 +53,13 @@ export function SignIn() {
     </View>
   );
 
+  // Privacy · Terms in a white strip with the same white above as below. On a phone it
+  // sits just above the night band (as the website has it); the version rides the band.
   const foot = (
-    <View style={[styles.footWrap, { paddingBottom: insets.bottom + space[4] }]}>
-      <View style={styles.foot}>
-        <FootLink label="Privacy" path="/privacy-policy" />
-        <Dot />
-        <FootLink label="Terms" path="/terms-and-conditions" />
-      </View>
-      <Text variant="caption" tone="muted" style={styles.version}>
-        Version {APP_VERSION_NAME}
-      </Text>
+    <View style={styles.foot}>
+      <FootLink label="Privacy" path="/privacy-policy" />
+      <Dot />
+      <FootLink label="Terms" path="/terms-and-conditions" />
     </View>
   );
 
@@ -77,14 +74,27 @@ export function SignIn() {
           showsVerticalScrollIndicator={false}
         >
           <View style={[styles.centre, isTablet ? styles.grow : compact && styles.centreTight]}>{form}</View>
-          {/* Below lg the picture becomes a band at the foot, as on the website, taking the height left over. */}
-          {!isTablet && (
-            <View style={[styles.band, compact && styles.bandShort]} onLayout={(e) => setBandH(Math.round(e.nativeEvent.layout.height))}>
-              {/* Absolute, so the picture follows the band's height rather than holding it open. */}
-              {bandH > 0 && <GateScene height={bandH} style={styles.cover} />}
+          {isTablet ? (
+            <View style={[styles.footWrap, { paddingBottom: insets.bottom + space[4] }]}>
+              {foot}
+              <Text variant="caption" tone="muted" style={styles.version}>
+                Version {APP_VERSION_NAME}
+              </Text>
             </View>
+          ) : (
+            <>
+              {/* Privacy · Terms on white, equal padding above and below, then the night band. */}
+              {foot}
+              {/* The picture fills the rest to the very bottom (no white below it), with the
+                  version over the road in the near lane, as the website has the band. */}
+              <View style={[styles.band, compact && styles.bandShort]} onLayout={(e) => setBandH(Math.round(e.nativeEvent.layout.height))}>
+                {bandH > 0 && <GateScene height={bandH} style={styles.cover} />}
+                <Text variant="caption" tone="inverse" style={[styles.versionOnBand, { paddingBottom: insets.bottom + space[2] }]}>
+                  Version {APP_VERSION_NAME}
+                </Text>
+              </View>
+            </>
           )}
-          {foot}
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -391,12 +401,15 @@ const styles = StyleSheet.create({
   alertIcon: { marginTop: 2 },
 
   // `-mx-5 rounded-t-[28px] bg-[#06110d]`, the band at the foot.
-  band: { flexGrow: 1, minHeight: 120, marginTop: space[4], borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden", backgroundColor: "#06110d" },
+  band: { flexGrow: 1, minHeight: 150, borderTopLeftRadius: 28, borderTopRightRadius: 28, overflow: "hidden", backgroundColor: "#06110d" },
   bandShort: { minHeight: 80 },
   cover: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   footWrap: { alignItems: "center", paddingTop: space[4], gap: space[2] },
-  foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2] },
+  // Equal white above and below the Privacy · Terms row.
+  foot: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], paddingVertical: space[4] },
   version: { opacity: 0.7 },
+  // Over the road, bottom-centre of the night band.
+  versionOnBand: { position: "absolute", left: 0, right: 0, bottom: 0, textAlign: "center", opacity: 0.6 },
   footItem: { flexDirection: "row", alignItems: "center", gap: 4 },
 
   night: { flex: 1.1, backgroundColor: "#06110d", justifyContent: "space-between", overflow: "hidden" },

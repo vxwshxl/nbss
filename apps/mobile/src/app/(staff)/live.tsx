@@ -236,7 +236,10 @@ export default function LiveRoute() {
           big: mine,
           frame: focus === "all" || focus === "group" || (focus === "guard" && mine),
         };
-      }),
+      })
+        // The one tapped is drawn last so its circle sits on top of any it overlaps
+        // (Android ignores a marker's zIndex, so render order is what decides).
+        .sort((a, b) => Number(a.big) - Number(b.big)),
     [list, board, focus, guard, momentAt, momentEvent, stateOf, group, bucket],
   );
 
@@ -414,12 +417,23 @@ function SitesPanel({
   const reveal = useContext(SheetReveal);
   const box = useRef<ViewInstance>(null);
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = words.length
+  // How many are on duty at each site, to put the busy sites on top.
+  const onCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of list) if (p.site_id) m.set(p.site_id, (m.get(p.site_id) ?? 0) + 1);
+    return m;
+  }, [list]);
+  const filtered = words.length
     ? sites.filter((s) => {
         const text = [s.name, s.district, s.address].filter(Boolean).join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       })
     : sites;
+  // Sites with people on duty first (an SOS site above all), the rest below, each by name.
+  const shown = useMemo(() => {
+    const rank = (id: string) => (sosSites.has(id) ? 2 : (onCount.get(id) ?? 0) > 0 ? 1 : 0);
+    return [...filtered].sort((a, b) => rank(b.id) - rank(a.id) || (onCount.get(b.id) ?? 0) - (onCount.get(a.id) ?? 0) || a.name.localeCompare(b.name));
+  }, [filtered, onCount, sosSites]);
   const page = useShowMore(shown, q);
   return (
     <Panel tone="emerald" icon={MapPin} title="Sites" subtitle={words.length ? `${shown.length} of ${sites.length}` : "Tap one to see it"} bare>
