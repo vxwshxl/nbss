@@ -26,7 +26,7 @@ import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import type { MapSite } from "@/components/live-map/shared";
 import { Panel, PanelRow } from "@/components/panel";
-import { RouteCard } from "@/components/route-card";
+import { RouteMapPanel, RouteTimeline, useRoute } from "@/components/route-card";
 import { Screen } from "@/components/screen";
 import { StatusPill } from "@/components/status-pill";
 import { Text } from "@/components/text";
@@ -209,268 +209,301 @@ export function PersonPage({ id }: { id: string }) {
     return { iso, state: marks.get(dayOf(iso)) ?? "none" };
   });
   const age = d?.position ? freshness(new Date(d.position.at).getTime(), now) : null;
+  // The shown duty's route, read here (not inside a card) because its head and its
+  // timeline are separate children of the page: the head pins, the timeline scrolls.
+  const route = useRoute(shown?.id ?? null, !!shown && !shown.out);
+  // The picked timeline moment belongs to one duty; picking another duty clears it.
+  const [momentOf, setMomentOf] = useState<{ id: string; index: number | null } | null>(null);
+  const moment = momentOf && momentOf.id === shown?.id ? momentOf.index : null;
+  const setMoment = useCallback((index: number | null) => setMomentOf(shown ? { id: shown.id, index } : null), [shown]);
+
+  // The page is a flat list of children so the route can pin (Screen's stickyHeaderIndices
+  // counts direct children only). The route's head — the duty strip, the map and its
+  // numbers — stays at the top while its checkpoints scroll under it; a zero-height marker
+  // after the last checkpoint is the next sticky child, and it pushes the head away as it
+  // arrives, so the whole section then scrolls up and Posting and the rest follow.
+  const items: React.ReactElement[] = [];
+  const sticky: number[] = [];
+
+  items.push(
+    <Pressable key="back" accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={8} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+      <ArrowLeft size={20} color={color.foreground} strokeWidth={2} />
+    </Pressable>,
+  );
+
+  if (!d) {
+    items.push(
+      <View key="missing" style={styles.missing}>
+        <Text variant="label" tone="muted">
+          {d === null ? "This person could not be found." : error ? `Could not load this person: ${error}` : "Loading…"}
+        </Text>
+        {error && d === undefined ? <Button label="Try again" variant="outline" onPress={() => void refresh()} /> : null}
+      </View>,
+    );
+  } else {
+    items.push(
+      <View key="hero" style={styles.hero}>
+        <Avatar name={d.name} uri={d.avatar} size={64} />
+        <View style={styles.flex}>
+          <Text variant="sectionTitle" weight="bold" numberOfLines={2}>
+            {d.name}
+          </Text>
+          <Text variant="label" tone="muted">
+            {d.code} · {roleLabel(d.role, d.trade)}
+          </Text>
+          <View style={styles.pills}>
+            {!d.active ? (
+              <StatusPill tone="offline" label="Deactivated" />
+            ) : open ? (
+              <StatusPill tone={d.position?.mode === "emergency" ? "danger" : "live"} label={d.position?.mode === "emergency" ? "SOS" : "On duty"} />
+            ) : (
+              <StatusPill tone="neutral" label="Off duty" />
+            )}
+          </View>
+        </View>
+      </View>,
+      <View key="actions" style={styles.actions}>
+        {d.phone ? (
+          <View style={styles.flex}>
+            <Button label="Call" icon={Phone} fullWidth onPress={() => void Linking.openURL(`tel:${tel(d.phone!)}`)} />
+          </View>
+        ) : null}
+        {d.phone ? (
+          <View style={styles.flex}>
+            <Button label="Message" icon={MessageCircle} variant="outline" fullWidth onPress={() => void Linking.openURL(`sms:${tel(d.phone!)}`)} />
+          </View>
+        ) : null}
+      </View>,
+      <View key="tiles" style={styles.tiles}>
+        <Tile tone="emerald" label="Employee code" value={d.code} />
+        <Tile tone="violet" label="Role" value={roleLabel(d.role, d.trade)} />
+      </View>,
+      <Panel key="contact" tone="slate" bare>
+        <Row icon={Phone} label="Phone" value={d.phone ?? "Not given"} first />
+        <Row icon={Mail} label="Email" value={d.email ?? "Not given"} />
+        <Row icon={CalendarCheck} label="Joined" value={d.joined ? dateLabel(d.joined) : "-"} />
+        <Row icon={Clock3} label="Last seen" value={ago(d.lastSeen, now)} />
+      </Panel>,
+    );
+
+    if (d.role === "guard") {
+      items.push(
+        <Panel key="duty-now" tone={open ? "emerald" : "slate"} icon={MapPin} title={open ? `On duty at ${open.site}` : "Not on duty"} subtitle={open ? `Since ${istTime(open.in)}` : undefined} bare>
+          {open && d.position ? (
+            <>
+              <Row
+                label="Position"
+                value={`${d.position.inside ? "Inside the boundary" : `${formatDistance(d.position.distance ?? 0)} outside`} · ${age === "live" ? "live" : `heard ${ago(d.position.at, now).replace(/^(Just now|\d+ (min|h) ago)$/, (m) => m.toLowerCase())}`}`}
+                first
+              />
+              <Row label="Duty" value={open.duty ?? "No set time"} />
+              <Row label="Battery" value={d.position.battery != null ? `${d.position.battery}%${d.position.charging ? " · charging" : ""}` : "-"} />
+              <PanelRow>
+                <View style={styles.flex}>
+                  <Button label="Directions to them" icon={Navigation} variant="outline" fullWidth onPress={() => void Linking.openURL(directionsUrl(d.position!))} />
+                </View>
+              </PanelRow>
+            </>
+          ) : (
+            <Row label="Last check-in" value={d.sessions[0] ? `${shortDay(d.sessions[0].in)} · ${d.sessions[0].site}` : "None in 30 days"} first />
+          )}
+        </Panel>,
+      );
+
+      if (shown) {
+        sticky.push(items.length);
+        items.push(
+          // Opaque, so the checkpoints scrolling up pass under it rather than through it.
+          <View key="route-head" style={styles.routeHead}>
+            {/* Which duty's route to look at: a horizontal strip of recent duties, with a
+                button that opens the full list of check-ins. */}
+            {d.sessions.length > 1 && (
+              <View style={styles.dutyBar}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dutyScroller}>
+                  {d.sessions.slice(0, 20).map((s) => {
+                    const on = shown.id === s.id;
+                    return (
+                      <Pressable key={s.id} accessibilityRole="button" onPress={() => setPicked(s.id)} style={[styles.dutyChip, on && styles.dutyChipOn]}>
+                        <Text variant="caption" weight="semibold" tone={on ? "inverse" : "default"} numberOfLines={1}>
+                          {!s.out ? "Now" : shortDay(s.in)}
+                        </Text>
+                        <Text variant="micro" tone={on ? "inverse" : "muted"} numberOfLines={1}>
+                          {istTime(s.in)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="All check-ins"
+                  onPress={() => setDutyListOpen(true)}
+                  style={({ pressed }) => [styles.dutyMore, pressed && styles.pressed]}
+                >
+                  <CalendarClock size={18} color={color.primary} strokeWidth={2.2} />
+                </Pressable>
+              </View>
+            )}
+            <RouteMapPanel
+              key={shown.id}
+              attendanceId={shown.id}
+              route={route}
+              name={d.name.split(" ")[0] ?? d.name}
+              site={shown.fence}
+              // Date on the first line, the site on its own line below.
+              title={!shown.out ? "Route so far" : `Route · ${shortDay(shown.in)}\n${shown.site}`}
+              moment={moment}
+              onMoment={setMoment}
+            />
+          </View>,
+          <Panel key="route-timeline" tone="sky" bare style={styles.routeTimeline}>
+            <RouteTimeline route={route} moment={moment} onMoment={setMoment} />
+          </Panel>,
+        );
+        sticky.push(items.length);
+        items.push(<View key="route-end" style={styles.routeEnd} />);
+      }
+
+      items.push(
+        <Panel key="posting" tone="violet" title="Posting" bare>
+          {d.posting ? (
+            <>
+              <Row label="Site" value={d.posting.site} first />
+              <Row label="Hours" value={`${d.posting.breaks.length ? hoursLabel(d.posting.starts, d.posting.ends, d.posting.breaks) : `${clock12(d.posting.starts)} - ${clock12(d.posting.ends)}`}${d.posting.shift && !d.posting.breaks.length ? ` · ${shiftTypeLabel(d.posting.shift)}` : ""}`} />
+              <Row label="Days" value={d.posting.days.length === 7 || d.posting.days.length === 0 ? "Every day" : d.posting.days.map((n) => WEEK[n]).join(", ")} />
+            </>
+          ) : (
+            <Row label="Site" value={canPost ? "Not posted yet." : "Not posted."} first />
+          )}
+          {canPost && d.active && (d.role === "guard" || d.role === "supervisor") ? (
+            <PanelRow>
+              <View style={styles.flex}>
+                <Button
+                  label={d.posting ? "Edit post · hours, days, breaks" : "Post to a site"}
+                  icon={CalendarCheck}
+                  variant="outline"
+                  fullWidth
+                  onPress={() => router.push(`/posting/${d.id}` as Href)}
+                />
+              </View>
+            </PanelRow>
+          ) : null}
+        </Panel>,
+        <Panel key="last30" tone="sky" title="Last 30 days" bare>
+          <PanelRow first>
+            <Stat value={days30} label="days" />
+            <Stat value={hours30} label="hours" />
+            <Stat value={late30} label="late" tone={late30 ? color.destructive : undefined} />
+          </PanelRow>
+          <PanelRow>
+            <View style={styles.strip}>
+              {strip.map((m) => (
+                <View
+                  key={m.iso}
+                  style={[
+                    styles.mark,
+                    {
+                      backgroundColor:
+                        m.state === "present" ? "#10b981" : m.state === "late" ? "#f59e0b" : m.state === "absent" || m.state === "rejected" ? "#ef4444" : m.state === "none" ? color.muted : "#a78bfa",
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          </PanelRow>
+        </Panel>,
+        <Panel key="recent" tone="slate" title="Recent check-ins" subtitle="Tap one to see its route" bare>
+          {d.sessions.length === 0 ? (
+            <Row label="None" value="No check-in in 30 days" first />
+          ) : (
+            d.sessions.slice(0, 12).map((s, i) => (
+              <Pressable key={s.id} accessibilityRole="button" onPress={() => setPicked(s.id)}>
+                <PanelRow first={i === 0} style={shown?.id === s.id ? styles.picked : undefined}>
+                  <View style={styles.flex}>
+                    <Text variant="label" weight="semibold" numberOfLines={2}>
+                      {s.site}
+                    </Text>
+                    <Text variant="caption" tone="muted">
+                      {shortDay(s.in)} · {istTime(s.in)} - {s.out ? istTime(s.out) : "now"}
+                      {s.minutes ? ` · ${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m` : ""}
+                    </Text>
+                  </View>
+                  <StatusPill tone={!s.out ? "live" : s.status === "late" ? "stale" : s.status === "present" ? "primary" : "neutral"} label={!s.out ? "On duty" : s.status} />
+                </PanelRow>
+              </Pressable>
+            ))
+          )}
+        </Panel>,
+      );
+    }
+
+    if (d.device) {
+      items.push(
+        <Panel key="device" tone="slate" icon={Smartphone} title={d.device.model} subtitle={[d.device.os, d.device.app ? appLabel(d.device.app) : null].filter(Boolean).join(" · ")} bare>
+          <Row label="Approval" value={d.device.status === "approved" ? "Approved" : d.device.status === "pending" ? "Waiting for approval" : "Blocked"} first />
+          {permissionRows(d.device).map((r) => (
+            <Row key={r.label} label={r.label} value={`${r.ok === false ? "✕ " : r.ok ? "✓ " : ""}${r.value}`} />
+          ))}
+          <Row label="Reported" value={ago(d.device.seen, now)} />
+        </Panel>,
+      );
+    }
+  }
+
+  // The full list of check-ins: which duty and when, newest first. Tapping one shows its route.
+  items.push(
+    <Modal key="duties" visible={dutyListOpen && !!d} transparent animationType="fade" onRequestClose={() => setDutyListOpen(false)}>
+      <Pressable style={styles.sheetBackdrop} onPress={() => setDutyListOpen(false)}>
+        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + space[4] }]} onPress={(e) => e.stopPropagation()}>
+          <View style={styles.sheetHead}>
+            <Text variant="title" weight="bold">
+              Check-ins
+            </Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => setDutyListOpen(false)}>
+              <X size={20} color={color.mutedForeground} strokeWidth={2.2} />
+            </Pressable>
+          </View>
+          <ScrollView style={styles.sheetList}>
+            {(d?.sessions ?? []).map((s) => {
+              const on = shown?.id === s.id;
+              return (
+                <Pressable
+                  key={s.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setPicked(s.id);
+                    setDutyListOpen(false);
+                  }}
+                  style={({ pressed }) => [styles.sheetRow, on && styles.sheetRowOn, pressed && styles.pressed]}
+                >
+                  <View style={styles.flex}>
+                    <Text variant="label" weight="semibold" numberOfLines={1}>
+                      {s.site}
+                    </Text>
+                    <Text variant="caption" tone="muted">
+                      {shortDay(s.in)} · {istTime(s.in)} - {s.out ? istTime(s.out) : "now"}
+                      {s.minutes ? ` · ${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m` : ""}
+                    </Text>
+                  </View>
+                  <StatusPill tone={!s.out ? "live" : s.status === "late" ? "stale" : s.status === "present" ? "primary" : "neutral"} label={!s.out ? "On duty" : s.status} />
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>,
+  );
 
   return (
-    <Screen topInset={false} contentStyle={[styles.body, { paddingTop: insets.top + space[2] }]} refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.primary} onRefresh={() => void refresh()} />}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} hitSlop={8} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-        <ArrowLeft size={20} color={color.foreground} strokeWidth={2} />
-      </Pressable>
-
-      {!d ? (
-        <View style={styles.missing}>
-          <Text variant="label" tone="muted">
-            {d === null ? "This person could not be found." : error ? `Could not load this person: ${error}` : "Loading…"}
-          </Text>
-          {error && d === undefined ? <Button label="Try again" variant="outline" onPress={() => void refresh()} /> : null}
-        </View>
-      ) : (
-        <>
-          <View style={styles.hero}>
-            <Avatar name={d.name} uri={d.avatar} size={64} />
-            <View style={styles.flex}>
-              <Text variant="sectionTitle" weight="bold" numberOfLines={2}>
-                {d.name}
-              </Text>
-              <Text variant="label" tone="muted">
-                {d.code} · {roleLabel(d.role, d.trade)}
-              </Text>
-              <View style={styles.pills}>
-                {!d.active ? (
-                  <StatusPill tone="offline" label="Deactivated" />
-                ) : open ? (
-                  <StatusPill tone={d.position?.mode === "emergency" ? "danger" : "live"} label={d.position?.mode === "emergency" ? "SOS" : "On duty"} />
-                ) : (
-                  <StatusPill tone="neutral" label="Off duty" />
-                )}
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.actions}>
-            {d.phone ? (
-              <View style={styles.flex}>
-                <Button label="Call" icon={Phone} fullWidth onPress={() => void Linking.openURL(`tel:${tel(d.phone!)}`)} />
-              </View>
-            ) : null}
-            {d.phone ? (
-              <View style={styles.flex}>
-                <Button label="Message" icon={MessageCircle} variant="outline" fullWidth onPress={() => void Linking.openURL(`sms:${tel(d.phone!)}`)} />
-              </View>
-            ) : null}
-          </View>
-
-          <View style={styles.tiles}>
-            <Tile tone="emerald" label="Employee code" value={d.code} />
-            <Tile tone="violet" label="Role" value={roleLabel(d.role, d.trade)} />
-          </View>
-
-          <Panel tone="slate" bare>
-            <Row icon={Phone} label="Phone" value={d.phone ?? "Not given"} first />
-            <Row icon={Mail} label="Email" value={d.email ?? "Not given"} />
-            <Row icon={CalendarCheck} label="Joined" value={d.joined ? dateLabel(d.joined) : "-"} />
-            <Row icon={Clock3} label="Last seen" value={ago(d.lastSeen, now)} />
-          </Panel>
-
-          {d.role === "guard" && (
-            <>
-              <Panel tone={open ? "emerald" : "slate"} icon={MapPin} title={open ? `On duty at ${open.site}` : "Not on duty"} subtitle={open ? `Since ${istTime(open.in)}` : undefined} bare>
-                {open && d.position ? (
-                  <>
-                    <Row
-                      label="Position"
-                      value={`${d.position.inside ? "Inside the boundary" : `${formatDistance(d.position.distance ?? 0)} outside`} · ${age === "live" ? "live" : `heard ${ago(d.position.at, now).replace(/^(Just now|\d+ (min|h) ago)$/, (m) => m.toLowerCase())}`}`}
-                      first
-                    />
-                    <Row label="Duty" value={open.duty ?? "No set time"} />
-                    <Row label="Battery" value={d.position.battery != null ? `${d.position.battery}%${d.position.charging ? " · charging" : ""}` : "-"} />
-                    <PanelRow>
-                      <View style={styles.flex}>
-                        <Button label="Directions to them" icon={Navigation} variant="outline" fullWidth onPress={() => void Linking.openURL(directionsUrl(d.position!))} />
-                      </View>
-                    </PanelRow>
-                  </>
-                ) : (
-                  <Row label="Last check-in" value={d.sessions[0] ? `${shortDay(d.sessions[0].in)} · ${d.sessions[0].site}` : "None in 30 days"} first />
-                )}
-              </Panel>
-
-              {shown && (
-                <>
-                  {/* Which duty's route to look at: a horizontal strip of recent duties, with a
-                      button that opens the full list of check-ins. */}
-                  {d.sessions.length > 1 && (
-                    <View style={styles.dutyBar}>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dutyScroller}>
-                        {d.sessions.slice(0, 20).map((s) => {
-                          const on = shown.id === s.id;
-                          return (
-                            <Pressable
-                              key={s.id}
-                              accessibilityRole="button"
-                              onPress={() => setPicked(s.id)}
-                              style={[styles.dutyChip, on && styles.dutyChipOn]}
-                            >
-                              <Text variant="caption" weight="semibold" tone={on ? "inverse" : "default"} numberOfLines={1}>
-                                {!s.out ? "Now" : shortDay(s.in)}
-                              </Text>
-                              <Text variant="micro" tone={on ? "inverse" : "muted"} numberOfLines={1}>
-                                {istTime(s.in)}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </ScrollView>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="All check-ins"
-                        onPress={() => setDutyListOpen(true)}
-                        style={({ pressed }) => [styles.dutyMore, pressed && styles.pressed]}
-                      >
-                        <CalendarClock size={18} color={color.primary} strokeWidth={2.2} />
-                      </Pressable>
-                    </View>
-                  )}
-                  <RouteCard
-                    key={shown.id}
-                    attendanceId={shown.id}
-                    open={!shown.out}
-                    name={d.name.split(" ")[0] ?? d.name}
-                    site={shown.fence}
-                    // Date on the first line, the site on its own line below.
-                    title={!shown.out ? "Route so far" : `Route · ${shortDay(shown.in)}\n${shown.site}`}
-                  />
-                </>
-              )}
-
-              <Panel tone="violet" title="Posting" bare>
-                {d.posting ? (
-                  <>
-                    <Row label="Site" value={d.posting.site} first />
-                    <Row label="Hours" value={`${d.posting.breaks.length ? hoursLabel(d.posting.starts, d.posting.ends, d.posting.breaks) : `${clock12(d.posting.starts)} - ${clock12(d.posting.ends)}`}${d.posting.shift && !d.posting.breaks.length ? ` · ${shiftTypeLabel(d.posting.shift)}` : ""}`} />
-                    <Row label="Days" value={d.posting.days.length === 7 || d.posting.days.length === 0 ? "Every day" : d.posting.days.map((n) => WEEK[n]).join(", ")} />
-                  </>
-                ) : (
-                  <Row label="Site" value={canPost ? "Not posted yet." : "Not posted."} first />
-                )}
-                {canPost && d.active && (d.role === "guard" || d.role === "supervisor") ? (
-                  <PanelRow>
-                    <View style={styles.flex}>
-                      <Button
-                        label={d.posting ? "Edit post · hours, days, breaks" : "Post to a site"}
-                        icon={CalendarCheck}
-                        variant="outline"
-                        fullWidth
-                        onPress={() => router.push(`/posting/${d.id}` as Href)}
-                      />
-                    </View>
-                  </PanelRow>
-                ) : null}
-              </Panel>
-
-              <Panel tone="sky" title="Last 30 days" bare>
-                <PanelRow first>
-                  <Stat value={days30} label="days" />
-                  <Stat value={hours30} label="hours" />
-                  <Stat value={late30} label="late" tone={late30 ? color.destructive : undefined} />
-                </PanelRow>
-                <PanelRow>
-                  <View style={styles.strip}>
-                    {strip.map((m) => (
-                      <View
-                        key={m.iso}
-                        style={[
-                          styles.mark,
-                          {
-                            backgroundColor:
-                              m.state === "present" ? "#10b981" : m.state === "late" ? "#f59e0b" : m.state === "absent" || m.state === "rejected" ? "#ef4444" : m.state === "none" ? color.muted : "#a78bfa",
-                          },
-                        ]}
-                      />
-                    ))}
-                  </View>
-                </PanelRow>
-              </Panel>
-
-              <Panel tone="slate" title="Recent check-ins" subtitle="Tap one to see its route" bare>
-                {d.sessions.length === 0 ? (
-                  <Row label="None" value="No check-in in 30 days" first />
-                ) : (
-                  d.sessions.slice(0, 12).map((s, i) => (
-                    <Pressable key={s.id} accessibilityRole="button" onPress={() => setPicked(s.id)}>
-                    <PanelRow first={i === 0} style={shown?.id === s.id ? styles.picked : undefined}>
-                      <View style={styles.flex}>
-                        <Text variant="label" weight="semibold" numberOfLines={2}>
-                          {s.site}
-                        </Text>
-                        <Text variant="caption" tone="muted">
-                          {shortDay(s.in)} · {istTime(s.in)} - {s.out ? istTime(s.out) : "now"}
-                          {s.minutes ? ` · ${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m` : ""}
-                        </Text>
-                      </View>
-                      <StatusPill tone={!s.out ? "live" : s.status === "late" ? "stale" : s.status === "present" ? "primary" : "neutral"} label={!s.out ? "On duty" : s.status} />
-                    </PanelRow>
-                    </Pressable>
-                  ))
-                )}
-              </Panel>
-            </>
-          )}
-
-          {d.device && (
-            <Panel tone="slate" icon={Smartphone} title={d.device.model} subtitle={[d.device.os, d.device.app ? appLabel(d.device.app) : null].filter(Boolean).join(" · ")} bare>
-              <Row label="Approval" value={d.device.status === "approved" ? "Approved" : d.device.status === "pending" ? "Waiting for approval" : "Blocked"} first />
-              {permissionRows(d.device).map((r) => (
-                <Row key={r.label} label={r.label} value={`${r.ok === false ? "✕ " : r.ok ? "✓ " : ""}${r.value}`} />
-              ))}
-              <Row label="Reported" value={ago(d.device.seen, now)} />
-            </Panel>
-          )}
-
-        </>
-      )}
-
-      {/* The full list of check-ins: which duty and when, newest first. Tapping one shows its route. */}
-      <Modal visible={dutyListOpen && !!d} transparent animationType="fade" onRequestClose={() => setDutyListOpen(false)}>
-        <Pressable style={styles.sheetBackdrop} onPress={() => setDutyListOpen(false)}>
-          <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + space[4] }]} onPress={(e) => e.stopPropagation()}>
-            <View style={styles.sheetHead}>
-              <Text variant="title" weight="bold">
-                Check-ins
-              </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => setDutyListOpen(false)}>
-                <X size={20} color={color.mutedForeground} strokeWidth={2.2} />
-              </Pressable>
-            </View>
-            <ScrollView style={styles.sheetList}>
-              {(d?.sessions ?? []).map((s) => {
-                const on = shown?.id === s.id;
-                return (
-                  <Pressable
-                    key={s.id}
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setPicked(s.id);
-                      setDutyListOpen(false);
-                    }}
-                    style={({ pressed }) => [styles.sheetRow, on && styles.sheetRowOn, pressed && styles.pressed]}
-                  >
-                    <View style={styles.flex}>
-                      <Text variant="label" weight="semibold" numberOfLines={1}>
-                        {s.site}
-                      </Text>
-                      <Text variant="caption" tone="muted">
-                        {shortDay(s.in)} · {istTime(s.in)} - {s.out ? istTime(s.out) : "now"}
-                        {s.minutes ? ` · ${Math.floor(s.minutes / 60)}h ${s.minutes % 60}m` : ""}
-                      </Text>
-                    </View>
-                    <StatusPill tone={!s.out ? "live" : s.status === "late" ? "stale" : s.status === "present" ? "primary" : "neutral"} label={!s.out ? "On duty" : s.status} />
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </Pressable>
-        </Pressable>
-      </Modal>
+    // Always in sticky mode (an empty list pins nothing), so the layout does not change
+    // shape when the person loads. The status-bar inset is then the scroll view's margin.
+    <Screen
+      stickyHeaderIndices={sticky}
+      contentStyle={[styles.body, { paddingTop: space[2] }]}
+      refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.primary} onRefresh={() => void refresh()} />}
+    >
+      {items}
     </Screen>
   );
 }
@@ -559,6 +592,14 @@ const styles = StyleSheet.create({
   missing: { gap: space[3], alignItems: "flex-start" },
   picked: { backgroundColor: "#e0f2fe" },
   dutyBar: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  // The pinned route head: opaque in the page's top tint, with a little room above and
+  // below so the strip is not flush against the top edge when it is stuck there. The
+  // negative margin keeps its place in the page where it was.
+  routeHead: { gap: space[3], backgroundColor: "#f1f2f6", paddingVertical: space[2], marginVertical: -space[2] },
+  // The checkpoints card sits close under the head, reading as its continuation.
+  routeTimeline: { marginTop: -space[2] },
+  // Zero height and no gap of its own: the next sticky child, at the timeline's very end.
+  routeEnd: { height: 0, marginTop: -space[4] },
   dutyScroller: { gap: space[2], paddingRight: space[1] },
   dutyChip: { paddingHorizontal: space[3], paddingVertical: space[2], borderRadius: radius.lg, backgroundColor: color.card, borderWidth: StyleSheet.hairlineWidth, borderColor: color.border, alignItems: "center", minWidth: 64 },
   dutyChipOn: { backgroundColor: color.primary, borderColor: color.primary },

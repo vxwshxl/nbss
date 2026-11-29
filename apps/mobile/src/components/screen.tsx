@@ -59,12 +59,15 @@ export function Screen({
   const { gutter, contentMaxWidth } = useLayout();
   const { ref: scrollRef, room: keyboardRoom, onScroll: trackScroll } = useKeyboardLift(scroll);
 
+  // With sticky children the status-bar inset is a margin on the scroll view rather than
+  // padding inside it, so a pinned child stops below the clock, not under it.
+  const insetAsMargin = !!stickyHeaderIndices && scroll && topInset;
   const frame = {
     width: "100%" as const,
     maxWidth: contentMaxWidth,
     alignSelf: "center" as const,
     paddingHorizontal: padded ? gutter : 0,
-    paddingTop: (padded ? gutter : 0) + (topInset ? insets.top : 0),
+    paddingTop: (padded ? gutter : 0) + (topInset && !insetAsMargin ? insets.top : 0),
     // The console ends a page with `space-y-6` worth of air; a phone needs more, because
     // the last card would otherwise sit flush against the tab bar with nothing under it.
     paddingBottom: (padded ? space[10] : 0) + (bottomInset ? insets.bottom : 0),
@@ -84,7 +87,7 @@ export function Screen({
     <AppBackground>
       <ScrollView
         ref={scrollRef}
-        style={styles.fill}
+        style={[styles.fill, insetAsMargin ? { marginTop: insets.top } : null]}
         // When sticky, the frame padding and the content gap move onto the scroll content,
         // so each child (a sticky one included) reaches the top edge directly.
         contentContainerStyle={[styles.scrollContent, stickyHeaderIndices ? [frame, contentStyle] : null, keyboardRoom ? { paddingBottom: keyboardRoom } : null]}
