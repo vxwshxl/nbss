@@ -11,8 +11,8 @@ import { supabaseAdmin } from "@/lib/supabase/server";
  * which `currentSession` reads as it does a cookie. The phone has already
  * framed and sent a square photo; this re-encodes it to a small WebP — one
  * size, heavily compressed, EXIF stripped — so the bucket never holds a
- * ten-megabyte original. Each photo gets its own key, under `profiles/<id>/`,
- * and the one it replaces is deleted, so a person never has more than one face
+ * ten-megabyte original. Each photo gets its own key, named for the person (see
+ * photoKey), and the one it replaces is deleted, so a person never has more than one face
  * stored. A new key per photo is also the cache version: every avatar URL
  * carries it, so a changed face is a new URL and an old one can be cached for
  * as long as the browser likes. The key is written onto `profiles.photo_key`,
@@ -38,6 +38,31 @@ export const dynamic = "force-dynamic";
 const SIZE = 480;
 /** Anything larger than this arriving is a mistake or abuse, not a photo. */
 const MAX_BYTES = 12 * 1024 * 1024;
+
+/**
+ * Where a photo is kept: named for the person, as they sign in (name and mobile, which
+ * no two accounts share), so the bucket reads like the staff list:
+ * `profiles/vee-6000013904-20261129-154912.webp`. A client has no mobile and signs in
+ * with Google: their email stands in. The date and time make each photo its own file,
+ * which is what tells every screen the face has changed (one name, overwritten, would
+ * keep showing the old face from caches for up to a year); the one it replaces is
+ * deleted, so a person never has more than one.
+ */
+function photoKey(p: { id: string; full_name: string; phone: string | null; email: string | null }): string {
+  const slug = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  const who = slug(p.full_name) || "person";
+  const reach = p.phone?.replace(/\D/g, "") || slug(p.email?.split("@")[0] ?? "") || p.id.slice(0, 8);
+  const at = new Date()
+    .toLocaleString("sv-SE", { timeZone: "Asia/Kolkata", hour12: false })
+    .replace(/\D/g, "")
+    .replace(/^(\d{8})(\d{6})$/, "$1-$2");
+  return `profiles/${who}-${reach}-${at}.webp`;
+}
 
 export async function POST(req: Request) {
   const session = await currentSession();
@@ -85,7 +110,7 @@ export async function POST(req: Request) {
   // The real account, never an impersonated one: a developer viewing the console
   // as a guard is not that guard standing in front of a camera.
   const id = session.realProfile.id;
-  const key = `profiles/${id}/dp-${Date.now()}.webp`;
+  const key = photoKey(session.realProfile);
   try {
     await putObject(key, webp, "image/webp");
   } catch {
