@@ -162,8 +162,12 @@ export function PersonCard({ p, children, links = true }: { p: PersonPreview; ch
               <span className="min-w-0 flex-1 text-sm">
                 {p.guard.posting ? (
                   <>
-                    Posted at <span className="font-semibold">{p.guard.posting.site}</span> ·{" "}
-                    {hoursLabel(p.guard.posting.starts, p.guard.posting.ends, p.guard.posting.breaks)} · {daysLabel(p.guard.posting.days)}
+                    <span className="block">
+                      Posted at <span className="font-semibold">{p.guard.posting.site}</span>
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {hoursLabel(p.guard.posting.starts, p.guard.posting.ends, p.guard.posting.breaks)} · {daysLabel(p.guard.posting.days)}
+                    </span>
                   </>
                 ) : (
                   <span className="text-muted-foreground">No standing post. Free for cover shifts.</span>
