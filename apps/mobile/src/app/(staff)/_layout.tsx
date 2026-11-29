@@ -135,6 +135,7 @@ export default function StaffLayout() {
             tabBarIcon: ({ focused, size }: TabIcon & { focused: boolean }) => (
               <Avatar
                 name={profile?.full_name ?? "?"}
+                id={profile?.id}
                 uri={profile?.avatar_url ?? photoOf(session)}
                 size={size}
                 ring={focused ? color.primary : undefined}

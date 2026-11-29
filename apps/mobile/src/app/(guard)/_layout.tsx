@@ -135,7 +135,7 @@ export default function GuardLayout() {
           title: "Me",
           // The guard's own face (their Google photo, or initials) where the icon would be.
           tabBarIcon: ({ focused, size }: TabIcon & { focused: boolean }) => (
-            <Avatar name={profile?.full_name ?? "?"} uri={photo} size={size} ring={focused ? color.primary : undefined} />
+            <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={photo} size={size} ring={focused ? color.primary : undefined} />
           ),
         }}
       />

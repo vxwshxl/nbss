@@ -243,7 +243,7 @@ export function PersonPage({ id }: { id: string }) {
   } else {
     items.push(
       <View key="hero" style={styles.hero}>
-        <Avatar name={d.name} uri={d.avatar} size={64} />
+        <Avatar name={d.name} id={d.id} uri={d.avatar} size={64} />
         <View style={styles.flex}>
           <Text variant="sectionTitle" weight="bold" numberOfLines={2}>
             {d.name}

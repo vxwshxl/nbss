@@ -556,7 +556,7 @@ function PeoplePanel({
             <Pressable key={p.guard_id} accessibilityRole="button" onPress={() => onPerson(p.guard_id)}>
               {({ pressed }) => (
                 <PanelRow first={i === 0} style={pressed && styles.rowPressed}>
-                  <Avatar name={person?.full_name ?? "Guard"} uri={person?.avatar_url} size={34} />
+                  <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={34} />
                   <View style={styles.flex}>
                     <View style={styles.nameRow}>
                       <Text variant="label" weight="semibold" numberOfLines={1} style={styles.shrink}>
@@ -597,7 +597,7 @@ function GuardHead({ p, person, site, now, onClose }: { p: LivePosition; person?
   const age = freshness(new Date(p.recorded_at).getTime(), now);
   return (
     <View style={styles.siteHead}>
-      <Avatar name={person?.full_name ?? "Guard"} uri={person?.avatar_url} size={44} />
+      <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={44} />
       <View style={styles.flex}>
         <Text variant="label" weight="semibold" tone="primary" numberOfLines={1}>
           {site || "On duty"}
@@ -751,7 +751,7 @@ function SiteBody({
             <Pressable key={g.id} accessibilityRole="button" onPress={() => onPerson(g.id)}>
               {({ pressed }) => (
                 <PanelRow first={i === 0} style={pressed && styles.rowPressed}>
-                  <Avatar name={g.full_name} uri={g.avatar_url} size={34} />
+                  <Avatar name={g.full_name} id={g.id} uri={g.avatar_url} size={34} />
                   <View style={styles.flex}>
                     <Text variant="label" weight="semibold" numberOfLines={1}>
                       {g.full_name}
@@ -778,7 +778,7 @@ function GuardRow({ p, person, site, now, first, onPress }: { p: LivePosition; p
     <Pressable accessibilityRole="button" onPress={onPress}>
       {({ pressed }) => (
         <PanelRow first={first} style={pressed && styles.rowPressed}>
-          <Avatar name={person?.full_name ?? "Guard"} uri={person?.avatar_url} size={34} />
+          <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={34} />
           <View style={styles.flex}>
             <Text weight="semibold" variant="label" numberOfLines={1}>
               {person?.full_name ?? "Guard"}

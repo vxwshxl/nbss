@@ -98,6 +98,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Lets the app ask, in one tap, to be left out of battery optimisation:
       // the setting that decides whether tracking survives the app being closed.
       "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+      // The live profile photo (Me, and before a first check-in). No gallery access:
+      // the photo is taken there and then.
+      "CAMERA",
     ],
     // Pulled in by libraries, used by nothing in the app, and each one a question in
     // Play review: drawing over other apps, shared storage (ignored on Android 13+
@@ -110,6 +113,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.USE_BIOMETRIC",
       "android.permission.USE_FINGERPRINT",
       "android.permission.DUMP",
+      // expo-camera asks for the microphone for video; the app only takes a still.
+      "android.permission.RECORD_AUDIO",
     ],
   },
 
@@ -188,6 +193,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "expo-secure-store",
     "expo-task-manager",
+    [
+      "expo-camera",
+      {
+        cameraPermission:
+          "NBSS takes your profile photo live with the camera, so the control room can see who is on duty. It is used for nothing else.",
+        // A still photo only: no microphone permission on either platform.
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     // Google Maps on Android: the key is written into AndroidManifest.xml at prebuild
     // (plugins/with-android-maps-key.js explains why not react-native-maps' own plugin).
     // The same key the console uses, restricted to this package in Google Cloud.

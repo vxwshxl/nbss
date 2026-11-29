@@ -1,6 +1,8 @@
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
-import { CalendarCheck, LogOut, Mail, Phone, UserX } from "lucide-react-native";
+import { useFocusEffect } from "expo-router";
+import { CalendarCheck, Camera, LogOut, Mail, Phone, UserX } from "lucide-react-native";
+import { useCallback } from "react";
 import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 
 import { roleLabel } from "@nbss/shared/identity";
@@ -8,10 +10,12 @@ import { roleLabel } from "@nbss/shared/identity";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { LocationPinCard } from "@/components/location-pin-card";
+import { Panel, PanelRow } from "@/components/panel";
 import { PermissionsPanel } from "@/components/permissions-panel";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/text";
 import { photoOf, useAuth } from "@/lib/auth";
+import { useDpGate } from "@/lib/dp";
 import { APP_VERSION_NAME, WEB_URL } from "@/lib/config";
 import { gradient, radius, space } from "@/theme/tokens";
 
@@ -21,6 +25,14 @@ import { gradient, radius, space } from "@/theme/tokens";
  */
 export function Account() {
   const { profile, session, signOut, loading } = useAuth();
+  const { supported, hasPhoto, needsPhoto, openCapture } = useDpGate();
+  const isWorkerProfile = !!profile && profile.role !== "client";
+  // Opening Me without a profile photo brings the camera up again (it can be closed).
+  useFocusEffect(
+    useCallback(() => {
+      if (needsPhoto) openCapture("first");
+    }, [needsPhoto, openCapture]),
+  );
   const joined = profile?.joined_at
     ? new Date(profile.joined_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
     : null;
@@ -31,7 +43,21 @@ export function Account() {
       <LinearGradient colors={gradient.strong} start={gradient.start} end={gradient.end} style={styles.hero}>
         <View style={styles.heroRing} />
         <View style={styles.heroTop}>
-          <Avatar name={profile?.full_name ?? "?"} uri={profile?.avatar_url ?? photoOf(session)} size={68} />
+          {/* Your live profile photo: tap to take it, or a new one (a build with the camera only). */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hasPhoto ? "Change your profile photo" : "Take your profile photo"}
+            disabled={!supported || !isWorkerProfile}
+            onPress={() => openCapture(hasPhoto ? "change" : "first")}
+            style={({ pressed }) => pressed && { opacity: 0.75 }}
+          >
+            <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={profile?.avatar_url ?? photoOf(session)} size={68} />
+            {supported && isWorkerProfile ? (
+              <View style={styles.camBadge}>
+                <Camera size={13} color="#ffffff" strokeWidth={2.4} />
+              </View>
+            ) : null}
+          </Pressable>
           <View style={styles.heroText}>
             <Text variant="title" weight="bold" tone="inherit" style={styles.white} numberOfLines={2}>
               {profile?.full_name ?? "-"}
@@ -56,6 +82,22 @@ export function Account() {
           {joined && <Fact icon={CalendarCheck} value={`Joined ${joined}`} />}
         </View>
       </LinearGradient>
+
+      {/* No profile photo yet: checking in and out waits for it. */}
+      {needsPhoto && (
+        <Panel tone="amber" icon={Camera} title="Add your profile photo" subtitle="Needed before you check in or out" bare>
+          <PanelRow first>
+            <Text variant="label" style={styles.flex}>
+              A live photo with the camera, so the office can see who is on duty.
+            </Text>
+          </PanelRow>
+          <PanelRow>
+            <View style={styles.flex}>
+              <Button label="Take photo" icon={Camera} fullWidth onPress={() => openCapture("first")} />
+            </View>
+          </PanelRow>
+        </Panel>
+      )}
 
       {/* Guards, housekeepers and supervisors at a site that is hard to find send where they stand. */}
       {profile && profile.role !== "client" && <LocationPinCard />}
@@ -150,6 +192,20 @@ const styles = StyleSheet.create({
   heroRing: { position: "absolute", right: -40, top: -50, width: 180, height: 180, borderRadius: 90, backgroundColor: "rgba(255,255,255,0.08)" },
   heroText: { flex: 1, minWidth: 0, gap: space[2] },
   white: { color: "#ffffff" },
+  flex: { flex: 1, minWidth: 0 },
+  camBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#16a34a",
+    borderWidth: 2,
+    borderColor: "#ffffff",
+  },
   badges: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   badge: { paddingHorizontal: space[2.5], paddingVertical: 3, borderRadius: radius.full, backgroundColor: "rgba(255,255,255,0.22)" },
   badgeSoft: { backgroundColor: "rgba(255,255,255,0.12)" },

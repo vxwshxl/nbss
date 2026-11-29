@@ -195,7 +195,7 @@ export function SosMap({ failed }: { failed?: string }) {
             <Pressable key={f.id} onPress={() => setPickedFriend(f.id)} accessibilityRole="button">
               {({ pressed }) => (
                 <PanelRow first={i === 0} style={pressed && styles.rowPressed}>
-                  <Avatar name={f.name} size={34} />
+                  <Avatar name={f.name} id={f.id} size={34} />
                   <View style={styles.flex}>
                     <Text variant="label" weight="semibold" numberOfLines={1}>
                       {f.name}
@@ -223,7 +223,7 @@ function FriendCard({ f, distance, now, onClose }: { f: Friend; distance: string
   return (
     <View style={styles.gap3}>
       <View style={styles.cardHead}>
-        <Avatar name={f.name} size={40} />
+        <Avatar name={f.name} id={f.id} size={40} />
         <View style={styles.flex}>
           <Text variant="title" weight="semibold" numberOfLines={1}>
             {f.name}

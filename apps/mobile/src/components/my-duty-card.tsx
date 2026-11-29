@@ -11,6 +11,7 @@ import { SolidButton } from "@/components/solid-button";
 import { Text } from "@/components/text";
 import { useLoader } from "@/hooks/use-loader";
 import { useAuth } from "@/lib/auth";
+import { useDpGate } from "@/lib/dp";
 import { onDutyChanged, openPunch, punchIn, punchOut, supervisedSites, type OpenPunch, type Site } from "@/lib/duty";
 import { ensureTracking } from "@/lib/keep-alive";
 import { requestTracking } from "@/lib/location";
@@ -27,6 +28,8 @@ import { space } from "@/theme/tokens";
  */
 export function MyDutyCard() {
   const { role } = useAuth();
+  // No profile photo yet: the camera opens instead, and the check-in waits for it.
+  const { requirePhoto } = useDpGate();
   const field = role === "field_officer";
   const staffOnDuty = role === "supervisor" || role === "field_officer";
   const fetcher = useCallback(async (): Promise<{ punch: OpenPunch | null; sites: Site[] }> => {
@@ -49,6 +52,7 @@ export function MyDutyCard() {
 
   const checkIn = async () => {
     if (!field && !siteId) return;
+    if (requirePhoto()) return;
     setBusy(true);
     setMessage(null);
     // Asked here, as for a guard: the moment there is an obvious reason.
@@ -69,6 +73,7 @@ export function MyDutyCard() {
   };
 
   const checkOut = async () => {
+    if (requirePhoto()) return;
     setBusy(true);
     setMessage(null);
     const result = await punchOut();

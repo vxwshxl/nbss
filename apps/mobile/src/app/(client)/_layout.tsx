@@ -86,7 +86,7 @@ export default function ClientLayout() {
         options={{
           title: "Me",
           tabBarIcon: ({ focused, size }: TabIcon & { focused: boolean }) => (
-            <Avatar name={profile?.full_name ?? "?"} uri={profile?.avatar_url ?? photoOf(session)} size={size} ring={focused ? color.primary : undefined} />
+            <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={profile?.avatar_url ?? photoOf(session)} size={size} ring={focused ? color.primary : undefined} />
           ),
         }}
       />

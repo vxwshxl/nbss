@@ -204,7 +204,7 @@ export function ClientHome() {
               </PanelRow>
               {here.map((o) => (
                 <PanelRow key={o.id}>
-                  <Avatar name={o.guard_name} size={34} />
+                  <Avatar name={o.guard_name} id={o.guard_id} size={34} />
                   <View style={styles.flex}>
                     <Text variant="label" weight="semibold" numberOfLines={1}>
                       {o.guard_name}

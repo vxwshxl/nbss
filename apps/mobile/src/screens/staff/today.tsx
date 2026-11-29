@@ -298,7 +298,7 @@ function Group({ show = true, title, hint, tone, rows, note, onPress }: { show?:
         <PanelRow key={d.id} first={i === 0}>
           {/* The row opens the guard; the phone beside it calls. Siblings, not nested. */}
           <Pressable accessibilityRole="button" onPress={() => onPress(d)} style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-            <Avatar name={d.guard} uri={d.avatar} size={36} />
+            <Avatar name={d.guard} id={d.guardId} uri={d.avatar} size={36} />
             <View style={styles.flex}>
               <Text variant="label" weight="semibold" numberOfLines={1}>
                 {d.guard}

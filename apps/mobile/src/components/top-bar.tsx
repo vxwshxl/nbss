@@ -7,6 +7,7 @@ import { COMPANY } from "@nbss/shared/company";
 import { roleLabel, type Role } from "@nbss/shared/identity";
 
 import { useLayout } from "@/hooks/use-breakpoint";
+import { useAuth } from "@/lib/auth";
 import { color, space } from "@/theme/tokens";
 
 import { Avatar } from "./avatar";
@@ -44,6 +45,8 @@ export function TopBar({
   /** Off where the tab bar already carries the person (a guard's "Me" tab). */
   account?: boolean;
 }) {
+  // Always the signed-in person: their live profile photo, when they have one.
+  const { profile } = useAuth();
   const insets = useSafeAreaInsets();
   const { gutter, contentMaxWidth } = useLayout();
 
@@ -83,7 +86,7 @@ export function TopBar({
           disabled={!onPressAccount}
           style={({ pressed }) => pressed && styles.pressed}
         >
-          <Avatar name={name} size={34} />
+          <Avatar name={name} id={profile?.id} size={34} />
         </Pressable>
         )}
       </View>

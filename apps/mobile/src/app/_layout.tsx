@@ -23,6 +23,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider } from "@/lib/auth";
+import { DpProvider } from "@/lib/dp";
 import { DataModeProvider } from "@/lib/data-mode";
 import { usePresence } from "@/lib/presence";
 import { ensureChannels } from "@/lib/push";
@@ -30,6 +31,7 @@ import { color, font } from "@/theme/tokens";
 import type { ErrorBoundaryProps } from "expo-router";
 import { DialogHost } from "@/components/dialog";
 import { ErrorScreen } from "@/components/error-screen";
+import { ProfilePhotoHost } from "@/components/profile-photo-host";
 import { UpdateGate } from "@/components/update-screen";
 import { InactiveGate } from "@/components/inactive-screen";
 import { NotificationRouter } from "@/lib/notification-router";
@@ -105,6 +107,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <AuthProvider>
+          {/* Profile photos for every avatar, and the photo a worker takes before checking in. */}
+          <DpProvider>
           <StatusBar style="dark" />
           <Presence />
           {/* Keyed by Test / Live: a developer's switch starts every screen again on that side. */}
@@ -150,6 +154,9 @@ export default function RootLayout() {
           <InactiveGate />
           {/* The app's own popups (showDialog), over everything. */}
           <DialogHost />
+          {/* The live profile-photo camera, over everything when the gate opens it. */}
+          <ProfilePhotoHost />
+          </DpProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

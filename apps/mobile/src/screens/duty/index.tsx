@@ -70,6 +70,7 @@ import {
   type PermissionState,
 } from "@/lib/location";
 import { useLiveFeed } from "@/lib/live-feed";
+import { useDpGate } from "@/lib/dp";
 import { feedLocations, sendHeading, syncStatus } from "@/lib/location-task";
 import { CAN_RECEIVE_PUSH, IS_EXPO_GO, IS_WEB, runtimeLimitation } from "@/lib/runtime";
 import { color, radius, shadow, space } from "@/theme/tokens";
@@ -92,6 +93,8 @@ import { color, radius, shadow, space } from "@/theme/tokens";
  */
 export function Duty() {
   const live = useLivePosition();
+  // No profile photo yet: the camera opens instead, and checking in or out waits for it.
+  const { requirePhoto } = useDpGate();
   const now = useNow(30_000);
 
   const [busy, setBusy] = useState<string | null>(null);
@@ -245,6 +248,7 @@ export function Duty() {
 
   /* ─────────────────────────────────────────────────────────── actions */
   const doCheckIn = async (site: Site, known?: Extract<Arrival, { fix: unknown }>["fix"]) => {
+    if (requirePhoto()) return;
     setBusy(site.id);
     setMessage(null);
     setShowArrival(false);
@@ -285,6 +289,7 @@ export function Duty() {
 
   const doPunchOut = async () => {
     setHandoverOpen(false);
+    if (requirePhoto()) return;
     setBusy("out");
     setMessage(null);
     const result = await punchOut(handover);
@@ -411,7 +416,7 @@ export function Duty() {
               <View style={[styles.gap2, styles.headActions]}>
                 <View style={styles.row2}>
                   <View style={styles.flex}>
-                    <SolidButton label="Check out" icon={Clock3} tone="ink" loading={busy === "out"} onPress={() => setHandoverOpen(true)} />
+                    <SolidButton label="Check out" icon={Clock3} tone="ink" loading={busy === "out"} onPress={() => !requirePhoto() && setHandoverOpen(true)} />
                   </View>
                   <View style={styles.flex}>
                     <SolidButton label="Call desk" icon={Phone} tone="green" onPress={callDesk} />
@@ -507,7 +512,7 @@ export function Duty() {
               const mins = f.heard_at ? Math.max(0, Math.round((now - new Date(f.heard_at).getTime()) / 60_000)) : null;
               return (
                 <PanelRow key={f.id} first={i === 0}>
-                  <Avatar name={f.name} size={36} />
+                  <Avatar name={f.name} id={f.id} size={36} />
                   <View style={styles.flex}>
                     <Text variant="label" weight="semibold" numberOfLines={1}>
                       {f.name}

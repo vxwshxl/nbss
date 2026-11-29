@@ -139,7 +139,7 @@ export function StaffGuards() {
           <PanelRow key={g.id} first={i === 0}>
             {/* The row opens the guard; the phone beside it calls. Siblings, not nested. */}
             <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/person/[id]", params: { id: g.id } })} style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
-              <Avatar name={g.name} uri={g.avatar} size={38} />
+              <Avatar name={g.name} id={g.id} uri={g.avatar} size={38} />
               <View style={styles.flex}>
                 <Text variant="label" weight="semibold" numberOfLines={1}>
                   {g.name}

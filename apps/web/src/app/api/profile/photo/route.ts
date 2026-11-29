@@ -23,7 +23,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
  * photo is the point — a face the office can trust is the person on the ground,
  * not a picture chosen from a gallery.
  *
- * POST /api/profile/photo   body: image bytes (image/webp or image/jpeg)
+ * POST /api/profile/photo   body: multipart `photo`, or image bytes (webp/jpeg/png)
  *   → { ok: true, key } or { ok: false, error }
  */
 export const dynamic = "force-dynamic";
@@ -44,12 +44,25 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "A profile photo is for staff accounts." }, { status: 403 });
   }
 
+  // The app sends a multipart form (React Native's FormData carries a file by its
+  // uri); raw image bytes are accepted too, for scripts and tests.
   const type = req.headers.get("content-type") ?? "";
-  if (!/^image\/(webp|jpe?g|png)$/i.test(type)) {
+  let raw: Buffer;
+  if (/^multipart\/form-data/i.test(type)) {
+    const file = (await req.formData().catch(() => null))?.get("photo");
+    if (!file || typeof file === "string" || !/^image\/(webp|jpe?g|png)$/i.test(file.type)) {
+      return NextResponse.json({ ok: false, error: "Send the photo as an image." }, { status: 415 });
+    }
+    if (file.size > MAX_BYTES) {
+      return NextResponse.json({ ok: false, error: "That photo is too large." }, { status: 413 });
+    }
+    raw = Buffer.from(await file.arrayBuffer());
+  } else if (/^image\/(webp|jpe?g|png)$/i.test(type)) {
+    raw = Buffer.from(await req.arrayBuffer());
+  } else {
     return NextResponse.json({ ok: false, error: "Send the photo as an image." }, { status: 415 });
   }
 
-  const raw = Buffer.from(await req.arrayBuffer());
   if (raw.byteLength === 0) {
     return NextResponse.json({ ok: false, error: "The photo was empty." }, { status: 400 });
   }

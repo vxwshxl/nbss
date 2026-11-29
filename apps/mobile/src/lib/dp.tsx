@@ -1,0 +1,200 @@
+import type { ImageSource } from "expo-image";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
+
+import { isWorker } from "@nbss/shared/identity";
+
+import { useAuth } from "./auth";
+import { cameraSupported, fetchPhotos, photoUrl } from "./profile-photo";
+import { supabase } from "./supabase";
+
+/**
+ * Profile photos across the app, and the rule that a worker has one before they check
+ * in or out.
+ *
+ * One map of who has a photo (and under which key) is read when someone signs in and
+ * kept current from the realtime feed: an update to a `profiles` row carries its new
+ * `photo_key`. An avatar then needs only the person's id. The photos are private, so
+ * each is read with this person's session as a bearer token.
+ *
+ * The gate: a worker without a photo is asked for one when the app opens (once per
+ * launch, and they may close it), and again whenever they try to check in or out,
+ * which waits until they have taken it. A build without the camera (one made before
+ * this) never asks, so nobody is locked out by an app that cannot take the photo.
+ */
+
+type Photos = Record<string, string>;
+type PhotosState = { photos: Photos; token: string | null };
+
+/** Why the camera opened: the words above it differ. */
+export type CaptureReason = "first" | "checkin" | "change";
+
+type GateState = {
+  /** This build can take a photo. */
+  supported: boolean;
+  /** The signed-in person has a photo. */
+  hasPhoto: boolean;
+  /** A worker without a photo, on a build that can take one. */
+  needsPhoto: boolean;
+  open: boolean;
+  reason: CaptureReason;
+  openCapture: (reason?: CaptureReason) => void;
+  closeCapture: () => void;
+  /**
+   * For a check-in or check-out button: true (and the camera opens) when the photo is
+   * still missing, so the caller stops; false to go ahead.
+   */
+  requirePhoto: () => boolean;
+  /** A photo was saved under `key`: shown at once, before the realtime echo. */
+  saved: (key: string) => void;
+};
+
+const PhotosContext = createContext<PhotosState>({ photos: {}, token: null });
+const GateContext = createContext<GateState | null>(null);
+
+/** Once the app is open, how long before asking for the photo, so it does not land mid-navigation. */
+const ASK_AFTER_MS = 900;
+
+export function DpProvider({ children }: { children: React.ReactNode }) {
+  const { session, profile, refresh } = useAuth();
+  const token = session?.access_token ?? null;
+  const userId = session?.user.id ?? null;
+  // Kept with whose sign-in it was read for, so the next person never sees the last one's.
+  const [loaded, setLoaded] = useState<{ for: string; photos: Photos } | null>(null);
+  const photos = useMemo<Photos>(() => (loaded && loaded.for === userId ? loaded.photos : {}), [loaded, userId]);
+  const setPhotos = useCallback(
+    (update: (prev: Photos) => Photos) =>
+      setLoaded((prev) => {
+        if (!userId) return prev;
+        const base = prev && prev.for === userId ? prev.photos : {};
+        const next = update(base);
+        return next === base && prev?.for === userId ? prev : { for: userId, photos: next };
+      }),
+    [userId],
+  );
+
+  // The map: read on sign-in and whenever the app comes back to the front. Per person,
+  // not per token: the token refreshes hourly and the map does not need reading for that.
+  useEffect(() => {
+    if (!userId) return;
+    let cancelled = false;
+    const load = async () => {
+      const { data } = await supabase.auth.getSession();
+      const current = data.session?.access_token;
+      const next = current ? await fetchPhotos(current) : null;
+      if (!cancelled && next) setLoaded({ for: userId, photos: next });
+    };
+    void load();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") void load();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [userId]);
+
+  // Live: a profile's new photo key, straight from the change feed.
+  useEffect(() => {
+    if (!userId) return;
+    const channel = supabase
+      .channel(`dp-photos:${userId}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, (payload) => {
+        const row = payload.new as { id?: string; photo_key?: string | null } | null;
+        const id = row?.id;
+        if (!id) return;
+        const key = row.photo_key ?? undefined;
+        setPhotos((prev) => {
+          if (prev[id] === key) return prev;
+          const next = { ...prev };
+          if (key) next[id] = key;
+          else delete next[id];
+          return next;
+        });
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, setPhotos]);
+
+  // The gate.
+  const supported = useMemo(() => cameraSupported(), []);
+  const hasPhoto = !!profile && !!(profile.photo_key || photos[profile.id]);
+  const needsPhoto = !!profile && isWorker(profile.role) && supported && !hasPhoto;
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<CaptureReason>("first");
+
+  const openCapture = useCallback(
+    (why?: CaptureReason) => {
+      if (!supported) return;
+      setReason(why ?? (hasPhoto ? "change" : "first"));
+      setOpen(true);
+    },
+    [supported, hasPhoto],
+  );
+  const closeCapture = useCallback(() => setOpen(false), []);
+  const requirePhoto = useCallback(() => {
+    if (!needsPhoto) return false;
+    setReason("checkin");
+    setOpen(true);
+    return true;
+  }, [needsPhoto]);
+
+  const myId = profile?.id ?? null;
+  const saved = useCallback(
+    (key: string) => {
+      if (myId) setPhotos((prev) => ({ ...prev, [myId]: key }));
+      setOpen(false);
+      // The signed-in profile carries photo_key too; read it again so every check agrees.
+      void refresh();
+    },
+    [myId, refresh, setPhotos],
+  );
+
+  // Asked once per launch (and per person signing in), after an update or a new sign-in alike.
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!needsPhoto || !myId || askedFor.current === myId) return;
+    // Marked only once it has actually opened: an effect re-run in the wait (which
+    // cancels this timer) must not count as having asked.
+    const t = setTimeout(() => {
+      askedFor.current = myId;
+      setReason("first");
+      setOpen(true);
+    }, ASK_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [needsPhoto, myId]);
+
+  // Signed out: the camera is never left open for the next person.
+  const showing = open && !!userId;
+
+  const photosValue = useMemo(() => ({ photos, token }), [photos, token]);
+  const gateValue = useMemo<GateState>(
+    () => ({ supported, hasPhoto, needsPhoto, open: showing, reason, openCapture, closeCapture, requirePhoto, saved }),
+    [supported, hasPhoto, needsPhoto, showing, reason, openCapture, closeCapture, requirePhoto, saved],
+  );
+
+  return (
+    <PhotosContext.Provider value={photosValue}>
+      <GateContext.Provider value={gateValue}>{children}</GateContext.Provider>
+    </PhotosContext.Provider>
+  );
+}
+
+/** Where to read a person's photo from, or null when they have none. */
+export function useDpSource(id: string | null | undefined): ImageSource | null {
+  const { photos, token } = useContext(PhotosContext);
+  const key = id ? photos[id] : undefined;
+  return useMemo(
+    () => (id && key ? { uri: photoUrl(id, key), headers: token ? { authorization: `Bearer ${token}` } : undefined, cacheKey: `dp:${key}` } : null),
+    [id, key, token],
+  );
+}
+
+/** The profile-photo gate, for check-in buttons, Me and the camera host. */
+export function useDpGate(): GateState {
+  const gate = useContext(GateContext);
+  if (!gate) throw new Error("useDpGate must be used inside <DpProvider>.");
+  return gate;
+}
