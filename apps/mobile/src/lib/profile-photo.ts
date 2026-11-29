@@ -1,6 +1,8 @@
 import { requireOptionalNativeModule } from "expo";
+import { fetch as expoFetch } from "expo/fetch";
 import { Platform } from "react-native";
 
+import { fromBase64 } from "./base64";
 import { WEB_URL } from "./config";
 import { supabase } from "./supabase";
 
@@ -56,26 +58,31 @@ export async function askCameraPermission(): Promise<boolean> {
 
 export type UploadResult = { ok: true; key: string } | { ok: false; error: string };
 
-/** Sends a squared photo (a file uri from the camera) to the website. */
-export async function uploadProfilePhoto(uri: string, type: "image/webp" | "image/jpeg" = "image/jpeg"): Promise<UploadResult> {
+/**
+ * Sends a squared photo to the website, as the JPEG's own bytes (`image/jpeg`).
+ *
+ * Not a multipart form with a file `uri`, React Native's old way: Expo's fetch, which
+ * is the app's `fetch` from SDK 58.1, does not read files named by uri, and refused the
+ * request before it left the phone (which read as "No connection").
+ */
+export async function uploadProfilePhoto(jpegBase64: string): Promise<UploadResult> {
   if (!WEB_URL) return { ok: false, error: "The website address is not set, so the photo cannot be saved." };
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   if (!token) return { ok: false, error: "Please sign in again." };
-
-  const form = new FormData();
-  // React Native's FormData reads the file from its uri.
-  form.append("photo", { uri, name: type === "image/webp" ? "dp.webp" : "dp.jpg", type } as unknown as Blob);
   try {
-    const res = await fetch(`${WEB_URL}/api/profile/photo`, {
+    // Expo's fetch by name, which takes the bytes as they are, whichever fetch is global.
+    const res = await expoFetch(`${WEB_URL}/api/profile/photo`, {
       method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-      body: form,
+      headers: { authorization: `Bearer ${token}`, "content-type": "image/jpeg" },
+      body: fromBase64(jpegBase64),
     });
     const json = (await res.json().catch(() => null)) as UploadResult | null;
-    return json ?? { ok: false, error: "The website did not answer. Try again." };
-  } catch {
-    return { ok: false, error: "No connection. Try again when you have signal." };
+    return json ?? { ok: false, error: `The website did not answer (${res.status}). Try again.` };
+  } catch (err) {
+    // In development, say what actually went wrong: "No connection" hid a code bug once.
+    const detail = __DEV__ && err instanceof Error ? ` (${err.message})` : "";
+    return { ok: false, error: `No connection. Try again when you have signal.${detail}` };
   }
 }
 

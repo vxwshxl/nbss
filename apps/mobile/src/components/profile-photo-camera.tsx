@@ -64,7 +64,8 @@ const HINT: Record<Fit, string> = {
   ok: "Hold still, and take the photo.",
 };
 
-type Shot = { uri: string };
+/** The photo to keep: shown from its file, sent as its bytes. */
+type Shot = { uri: string; base64: string };
 /** A still in which the face was right: where it is, and the face as fractions of it. */
 type Good = { uri: string; face: FoundFace; at: number };
 
@@ -221,8 +222,9 @@ export default function ProfilePhotoCamera({
         .crop({ originX: Math.round(x0), originY: Math.round(y0), width: Math.round(side), height: Math.round(side) })
         .resize({ width: out, height: out })
         .renderAsync();
-      const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
-      setShot({ uri: saved.uri });
+      const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
+      if (!saved.base64) throw new Error("no bytes");
+      setShot({ uri: saved.uri, base64: saved.base64 });
     } catch {
       setError("The photo could not be taken. Try again.");
     } finally {
@@ -241,7 +243,7 @@ export default function ProfilePhotoCamera({
     if (!shot || busy) return;
     setBusy("saving");
     setError(null);
-    const result = await uploadProfilePhoto(shot.uri, "image/jpeg");
+    const result = await uploadProfilePhoto(shot.base64);
     setBusy(null);
     if (result.ok) onSaved(result.key);
     else setError(result.error);
