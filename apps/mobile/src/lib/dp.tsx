@@ -2,10 +2,8 @@ import type { ImageSource } from "expo-image";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
-import { isWorker } from "@nbss/shared/identity";
-
 import { useAuth } from "./auth";
-import { cameraSupported, fetchPhotos, photoUrl } from "./profile-photo";
+import { cameraSupported, fetchPhotos, isGooglePhoto, photoUrl, restoreGooglePhoto } from "./profile-photo";
 import { supabase } from "./supabase";
 
 /**
@@ -17,10 +15,14 @@ import { supabase } from "./supabase";
  * `photo_key`. An avatar then needs only the person's id. The photos are private, so
  * each is read with this person's session as a bearer token.
  *
- * The gate: a worker without a photo is asked for one when the app opens (once per
- * launch, and they may close it), and again whenever they try to check in or out,
- * which waits until they have taken it. A build without the camera (one made before
- * this) never asks, so nobody is locked out by an app that cannot take the photo.
+ * Someone signed in with Google has that photo already: it counts, shows everywhere,
+ * and can be replaced by a live one (and brought back later). A photo, once there, is
+ * only ever replaced, never removed.
+ *
+ * The gate: anyone with no photo at all is asked for one when the app opens (once per
+ * launch, and they may close it) and on opening Me, and a check-in or check-out waits
+ * until they have taken it. A build without the camera (one made before this) never
+ * asks, so nobody is locked out by an app that cannot take the photo.
  */
 
 type Photos = Record<string, string>;
@@ -32,10 +34,14 @@ export type CaptureReason = "first" | "checkin" | "change";
 type GateState = {
   /** This build can take a photo. */
   supported: boolean;
-  /** The signed-in person has a photo. */
+  /** The signed-in person has a photo: a live one, or their Google account's. */
   hasPhoto: boolean;
-  /** A worker without a photo, on a build that can take one. */
+  /** No photo at all, on a build that can take one. */
   needsPhoto: boolean;
+  /** Showing a live photo, with a Google photo they could go back to. */
+  canRestoreGoogle: boolean;
+  /** Back to the Google photo; an error message when that did not work. */
+  restoreGoogle: () => Promise<string | null>;
   open: boolean;
   reason: CaptureReason;
   openCapture: (reason?: CaptureReason) => void;
@@ -100,10 +106,11 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
     const channel = supabase
       .channel(`dp-photos:${userId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, (payload) => {
-        const row = payload.new as { id?: string; photo_key?: string | null } | null;
+        const row = payload.new as { id?: string; photo_key?: string | null; avatar_url?: string | null } | null;
         const id = row?.id;
         if (!id) return;
-        const key = row.photo_key ?? undefined;
+        // A live photo, else the Google one (as the website's map decides), else none.
+        const key = row.photo_key ?? (row.avatar_url && isGooglePhoto(row.avatar_url) ? row.avatar_url : undefined);
         setPhotos((prev) => {
           if (prev[id] === key) return prev;
           const next = { ...prev };
@@ -120,8 +127,9 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
 
   // The gate.
   const supported = useMemo(() => cameraSupported(), []);
-  const hasPhoto = !!profile && !!(profile.photo_key || photos[profile.id]);
-  const needsPhoto = !!profile && isWorker(profile.role) && supported && !hasPhoto;
+  const hasPhoto = !!profile && !!(profile.photo_key || profile.avatar_url || photos[profile.id]);
+  const needsPhoto = !!profile && supported && !hasPhoto;
+  const canRestoreGoogle = !!profile?.photo_key && !!profile.avatar_url && isGooglePhoto(profile.avatar_url);
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<CaptureReason>("first");
 
@@ -152,6 +160,15 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
     [myId, refresh, setPhotos],
   );
 
+  const restoreGoogle = useCallback(async () => {
+    const result = await restoreGooglePhoto();
+    if (!result.ok) return result.error;
+    const google = profile?.avatar_url;
+    if (myId && google) setPhotos((prev) => ({ ...prev, [myId]: google }));
+    void refresh();
+    return null;
+  }, [profile?.avatar_url, myId, refresh, setPhotos]);
+
   // Asked once per launch (and per person signing in), after an update or a new sign-in alike.
   const askedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -171,8 +188,8 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
 
   const photosValue = useMemo(() => ({ photos, token }), [photos, token]);
   const gateValue = useMemo<GateState>(
-    () => ({ supported, hasPhoto, needsPhoto, open: showing, reason, openCapture, closeCapture, requirePhoto, saved }),
-    [supported, hasPhoto, needsPhoto, showing, reason, openCapture, closeCapture, requirePhoto, saved],
+    () => ({ supported, hasPhoto, needsPhoto, canRestoreGoogle, restoreGoogle, open: showing, reason, openCapture, closeCapture, requirePhoto, saved }),
+    [supported, hasPhoto, needsPhoto, canRestoreGoogle, restoreGoogle, showing, reason, openCapture, closeCapture, requirePhoto, saved],
   );
 
   return (
@@ -186,10 +203,12 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
 export function useDpSource(id: string | null | undefined): ImageSource | null {
   const { photos, token } = useContext(PhotosContext);
   const key = id ? photos[id] : undefined;
-  return useMemo(
-    () => (id && key ? { uri: photoUrl(id, key), headers: token ? { authorization: `Bearer ${token}` } : undefined, cacheKey: `dp:${key}` } : null),
-    [id, key, token],
-  );
+  return useMemo(() => {
+    if (!id || !key) return null;
+    // A Google photo is public at its own address; a live one is private, read with the session.
+    if (isGooglePhoto(key)) return { uri: key };
+    return { uri: photoUrl(id, key), headers: token ? { authorization: `Bearer ${token}` } : undefined, cacheKey: `dp:${key}` };
+  }, [id, key, token]);
 }
 
 /** The profile-photo gate, for check-in buttons, Me and the camera host. */

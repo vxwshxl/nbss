@@ -23,8 +23,14 @@ import { supabaseAdmin } from "@/lib/supabase/server";
  * photo is the point — a face the office can trust is the person on the ground,
  * not a picture chosen from a gallery.
  *
- * POST /api/profile/photo   body: multipart `photo`, or image bytes (webp/jpeg/png)
+ * Someone signed in with Google already has that photo (`profiles.avatar_url`).
+ * A live photo replaces it on screen, and DELETE puts the Google one back. A
+ * photo, once there, is only ever replaced: DELETE is refused when there is no
+ * Google photo to fall back to, so nobody ends up with none.
+ *
+ * POST   /api/profile/photo   body: multipart `photo`, or image bytes (webp/jpeg/png)
  *   → { ok: true, key } or { ok: false, error }
+ * DELETE /api/profile/photo   → { ok: true } (back to the Google photo) or { ok: false, error }
  */
 export const dynamic = "force-dynamic";
 
@@ -38,12 +44,6 @@ export async function POST(req: Request) {
   if (!session) {
     return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
   }
-  // Clients sign in with Google and carry that photo; the live DP is for the
-  // people who work a site and whom the office has to recognise.
-  if (session.realProfile.role === "client") {
-    return NextResponse.json({ ok: false, error: "A profile photo is for staff accounts." }, { status: 403 });
-  }
-
   // The app sends a multipart form (React Native's FormData carries a file by its
   // uri); raw image bytes are accepted too, for scripts and tests.
   const type = req.headers.get("content-type") ?? "";
@@ -104,4 +104,23 @@ export async function POST(req: Request) {
   if (before?.photo_key && before.photo_key !== key) await deleteObject(before.photo_key);
 
   return NextResponse.json({ ok: true, key });
+}
+
+export async function DELETE() {
+  const session = await currentSession();
+  if (!session) {
+    return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
+  }
+  const id = session.realProfile.id;
+  const db = supabaseAdmin();
+  const { data: row } = await db.from("profiles").select("photo_key, avatar_url").eq("id", id).maybeSingle();
+  if (!row?.avatar_url) {
+    // Never empty: without a Google photo to show, the live photo stays until replaced.
+    return NextResponse.json({ ok: false, error: "There is no Google photo to go back to. Take a new photo instead." }, { status: 409 });
+  }
+  if (!row.photo_key) return NextResponse.json({ ok: true });
+  const { error } = await db.from("profiles").update({ photo_key: null }).eq("id", id);
+  if (error) return NextResponse.json({ ok: false, error: "Could not switch photos. Try again." }, { status: 502 });
+  await deleteObject(row.photo_key);
+  return NextResponse.json({ ok: true });
 }

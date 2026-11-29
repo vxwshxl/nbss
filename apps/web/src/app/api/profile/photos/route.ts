@@ -4,7 +4,9 @@ import { currentProfile } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 
 /**
- * Who has a profile photo, and under which key: `{ photos: { <id>: <key> } }`.
+ * Who has a profile photo, and where it is: `{ photos: { <id>: <key or URL> } }`.
+ * A live photo is its bucket key (`profiles/…`); otherwise someone signed in with
+ * Google gets that photo's https URL, so it shows everywhere a live one would.
  *
  * One small read when the console or the app opens, so an avatar anywhere needs
  * nothing but the person's id to find their face; lists do not each have to
@@ -14,7 +16,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
  *
  * Read with the admin client because the answer is the same for every signed-in
  * viewer — the photos themselves are served to anyone signed in — and a
- * client's RLS cannot read worker profiles. It names ids and keys only.
+ * client's RLS cannot read worker profiles. It names ids, keys and the Google photo addresses the console already shows.
  *
  * GET /api/profile/photos   → { ok: true, photos }
  */
@@ -30,13 +32,16 @@ export async function GET() {
   for (let from = 0; ; from += 1000) {
     const { data, error } = await db
       .from("profiles")
-      .select("id, photo_key")
-      .not("photo_key", "is", null)
+      .select("id, photo_key, avatar_url")
+      .or("photo_key.not.is.null,avatar_url.not.is.null")
       .eq("active", true)
       .order("id")
       .range(from, from + 999);
     if (error) return NextResponse.json({ ok: false, error: "Could not read photos." }, { status: 502 });
-    for (const row of data ?? []) if (row.photo_key) photos[row.id] = row.photo_key;
+    for (const row of data ?? []) {
+      const where = row.photo_key ?? (row.avatar_url?.startsWith("https://") ? row.avatar_url : null);
+      if (where) photos[row.id] = where;
+    }
     if (!data || data.length < 1000) break;
   }
 

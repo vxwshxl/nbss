@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
  * `profiles` row carries its new `photo_key`, so a face taken on a phone appears
  * in every open console within a moment, with no reload.
  *
- * An avatar then needs only the person's id. Anyone without a photo keeps their
- * initials, exactly as before.
+ * An avatar then needs only the person's id. Someone signed in with Google shows
+ * that photo until they take a live one. Anyone with neither keeps their initials.
  */
 
 type Photos = Record<string, string>;
@@ -45,10 +45,11 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
     const channel = supabase
       .channel("dp-photos")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles" }, (payload) => {
-        const row = payload.new as { id?: string; photo_key?: string | null } | null;
+        const row = payload.new as { id?: string; photo_key?: string | null; avatar_url?: string | null } | null;
         const id = row?.id;
         if (!id) return;
-        const key = row.photo_key ?? undefined;
+        // A live photo, else the Google one (as the map route decides), else none.
+        const key = row.photo_key ?? (row.avatar_url?.startsWith("https://") ? row.avatar_url : undefined);
         setPhotos((prev) => {
           if (prev[id] === key) return prev;
           const next = { ...prev };
@@ -80,7 +81,9 @@ export function DpProvider({ children }: { children: React.ReactNode }) {
 
 function srcFor(photos: Photos, id: string | null | undefined): string | undefined {
   const key = id ? photos[id] : undefined;
-  return id && key ? `/api/profile/photo/${id}?v=${encodeURIComponent(key)}` : undefined;
+  if (!id || !key) return undefined;
+  // A Google photo is its own address; a live photo is read through our route.
+  return key.startsWith("https://") ? key : `/api/profile/photo/${id}?v=${encodeURIComponent(key)}`;
 }
 
 /** The photo URL for a person, or undefined when they have none. */

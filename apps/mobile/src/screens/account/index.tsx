@@ -9,6 +9,7 @@ import { roleLabel } from "@nbss/shared/identity";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
+import { showDialog } from "@/components/dialog";
 import { LocationPinCard } from "@/components/location-pin-card";
 import { Panel, PanelRow } from "@/components/panel";
 import { PermissionsPanel } from "@/components/permissions-panel";
@@ -25,8 +26,26 @@ import { gradient, radius, space } from "@/theme/tokens";
  */
 export function Account() {
   const { profile, session, signOut, loading } = useAuth();
-  const { supported, hasPhoto, needsPhoto, openCapture } = useDpGate();
-  const isWorkerProfile = !!profile && profile.role !== "client";
+  const { supported, hasPhoto, needsPhoto, canRestoreGoogle, restoreGoogle, openCapture } = useDpGate();
+  // Tapping your photo: a new live one; or, while a live one replaces a Google photo,
+  // the choice of going back to Google. Never "remove": a photo is only replaced.
+  const changePhoto = () => {
+    if (!canRestoreGoogle) {
+      openCapture(hasPhoto ? "change" : "first");
+      return;
+    }
+    showDialog("Profile photo", "Take a new photo with the camera, or go back to your Google account's photo.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Use my Google photo",
+        onPress: () =>
+          void restoreGoogle().then((error) => {
+            if (error) showDialog("Could not switch photos", error);
+          }),
+      },
+      { text: "Take a new photo", onPress: () => openCapture("change") },
+    ]);
+  };
   // Opening Me without a profile photo brings the camera up again (it can be closed).
   useFocusEffect(
     useCallback(() => {
@@ -47,12 +66,12 @@ export function Account() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={hasPhoto ? "Change your profile photo" : "Take your profile photo"}
-            disabled={!supported || !isWorkerProfile}
-            onPress={() => openCapture(hasPhoto ? "change" : "first")}
+            disabled={!supported || !profile}
+            onPress={changePhoto}
             style={({ pressed }) => pressed && { opacity: 0.75 }}
           >
             <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={profile?.avatar_url ?? photoOf(session)} size={68} />
-            {supported && isWorkerProfile ? (
+            {supported && profile ? (
               <View style={styles.camBadge}>
                 <Camera size={13} color="#ffffff" strokeWidth={2.4} />
               </View>

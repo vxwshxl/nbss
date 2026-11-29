@@ -55,7 +55,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       NSLocationAlwaysUsageDescription:
         "While you are checked in, your location is shared with the control room. It stops the moment you check out.",
       NSCameraUsageDescription:
-        "Used for the optional photograph taken when you check in, which is what makes a check-in hard to fake.",
+        "NBSS takes your profile photo live with the camera, so the control room can see who is on duty. It is used for nothing else.",
 
       UIBackgroundModes: ["location", "remote-notification", "fetch"],
 
@@ -113,7 +113,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "android.permission.USE_BIOMETRIC",
       "android.permission.USE_FINGERPRINT",
       "android.permission.DUMP",
-      // expo-camera asks for the microphone for video; the app only takes a still.
+      // The camera library can record video; the app only takes a still photo.
       "android.permission.RECORD_AUDIO",
     ],
   },
@@ -193,16 +193,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     "expo-secure-store",
     "expo-task-manager",
-    [
-      "expo-camera",
-      {
-        cameraPermission:
-          "NBSS takes your profile photo live with the camera, so the control room can see who is on duty. It is used for nothing else.",
-        // A still photo only: no microphone permission on either platform.
-        microphonePermission: false,
-        recordAudioAndroid: false,
-      },
-    ],
     // Google Maps on Android: the key is written into AndroidManifest.xml at prebuild
     // (plugins/with-android-maps-key.js explains why not react-native-maps' own plugin).
     // The same key the console uses, restricted to this package in Google Cloud.
