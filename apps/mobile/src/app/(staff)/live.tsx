@@ -650,7 +650,7 @@ function GuardHead({ p, person, site, now, onClose }: { p: LivePosition; person?
   const age = freshness(new Date(p.recorded_at).getTime(), now);
   return (
     <View style={styles.siteHead}>
-      <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={44} />
+      <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={44} zoom={{ sub: [person?.employee_code, site].filter(Boolean).join(" · ") }} />
       <View style={styles.flex}>
         <Text variant="label" weight="semibold" tone="primary" numberOfLines={1}>
           {site || "On duty"}

@@ -2,7 +2,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
 import { useFocusEffect } from "expo-router";
 import { CalendarCheck, Camera, LogOut, Mail, Phone, UserX } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 
 import { roleLabel } from "@nbss/shared/identity";
@@ -11,12 +11,13 @@ import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { showDialog } from "@/components/dialog";
 import { LocationPinCard } from "@/components/location-pin-card";
+import { PhotoViewer } from "@/components/photo-viewer";
 import { Panel, PanelRow } from "@/components/panel";
 import { PermissionsPanel } from "@/components/permissions-panel";
 import { Screen } from "@/components/screen";
 import { Text } from "@/components/text";
 import { photoOf, useAuth } from "@/lib/auth";
-import { useDpGate } from "@/lib/dp";
+import { useDpGate, useDpSource } from "@/lib/dp";
 import { APP_VERSION_NAME, WEB_URL } from "@/lib/config";
 import { gradient, radius, space } from "@/theme/tokens";
 
@@ -27,6 +28,11 @@ import { gradient, radius, space } from "@/theme/tokens";
 export function Account() {
   const { profile, session, signOut, loading } = useAuth();
   const { supported, hasPhoto, needsPhoto, canRestoreGoogle, restoreGoogle, openCapture } = useDpGate();
+  // Your photo full size, as anyone's is on the website; changing it is a button under it.
+  const dp = useDpSource(profile?.id);
+  const googleUri = profile?.avatar_url ?? photoOf(session);
+  const mySource = dp ?? (googleUri ? { uri: googleUri } : null);
+  const [viewing, setViewing] = useState(false);
   // Tapping your photo: a new live one; or, while a live one replaces a Google photo,
   // the choice of going back to Google. Never "remove": a photo is only replaced.
   const changePhoto = () => {
@@ -75,9 +81,9 @@ export function Account() {
           {/* Your live profile photo: tap to take it, or a new one (a build with the camera only). */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hasPhoto ? "Change your profile photo" : "Take your profile photo"}
+            accessibilityLabel={mySource ? "View your profile photo" : "Take your profile photo"}
             disabled={!profile}
-            onPress={changePhoto}
+            onPress={() => (mySource ? setViewing(true) : changePhoto())}
             style={({ pressed }) => pressed && { opacity: 0.75 }}
           >
             <Avatar name={profile?.full_name ?? "?"} id={profile?.id} uri={profile?.avatar_url ?? photoOf(session)} size={68} />
@@ -87,6 +93,14 @@ export function Account() {
               </View>
             ) : null}
           </Pressable>
+          <PhotoViewer
+            source={mySource}
+            name={profile?.full_name ?? ""}
+            sub={profile?.employee_code}
+            visible={viewing}
+            onClose={() => setViewing(false)}
+            action={{ label: "Change photo", icon: Camera, onPress: changePhoto }}
+          />
           <View style={styles.heroText}>
             <Text variant="title" weight="bold" tone="inherit" style={styles.white} numberOfLines={2}>
               {profile?.full_name ?? "-"}
