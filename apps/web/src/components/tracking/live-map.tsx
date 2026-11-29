@@ -257,8 +257,8 @@ export function LiveMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, focus?.key]);
 
-  // Zoomed out over a whole district, two hundred name chips are a smear: below
-  // street level the map shows dots only, and the names come back as you zoom in.
+  // Zoomed out over a whole district, the site labels are a smear: below street level
+  // they go (globals.css). People keep their photo and name at every zoom.
   useEffect(() => {
     if (!map) return;
     const set = () => host.current?.toggleAttribute("data-far", (map.getZoom() ?? 20) < 15);
