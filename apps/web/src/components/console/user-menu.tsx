@@ -4,7 +4,8 @@ import { useState, useSyncExternalStore, useTransition } from "react";
 import Link from "next/link";
 import { LogOut, UserRound } from "lucide-react";
 
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DpAvatarImage } from "@/components/dp";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,12 +28,15 @@ export function UserMenu({
   name,
   code,
   roleLabel,
+  userId,
   photoUrl,
   signOut,
 }: {
   name: string;
   code: string;
   roleLabel: string;
+  /** Whose live profile photo to show; the Google photo (`photoUrl`) is the fallback. */
+  userId?: string;
   photoUrl?: string | null;
   signOut: () => Promise<void>;
 }) {
@@ -48,7 +52,7 @@ export function UserMenu({
   );
   const face = (
     <Avatar className="size-9 ring-2 ring-border">
-      {photoUrl && <AvatarImage src={photoUrl} alt="" />}
+      <DpAvatarImage id={userId} fallbackSrc={photoUrl} />
       <AvatarFallback className="bg-accent-subtle text-xs font-semibold text-primary-ink">{initials(name)}</AvatarFallback>
     </Avatar>
   );

@@ -3,6 +3,7 @@
 import { Loader2, X, type LucideIcon } from "lucide-react";
 
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +66,7 @@ export function PreviewHero({
   badge,
   icon: Icon,
   avatar,
+  avatarId,
   tone = "brand",
 }: {
   title: React.ReactNode;
@@ -73,6 +75,8 @@ export function PreviewHero({
   icon?: LucideIcon;
   /** A name to draw initials from, instead of an icon. */
   avatar?: string;
+  /** Whose live profile photo to draw over those initials. */
+  avatarId?: string | null;
   tone?: Tone;
 }) {
   return (
@@ -81,8 +85,9 @@ export function PreviewHero({
       <div aria-hidden className="pointer-events-none absolute -bottom-20 left-1/3 size-40 rounded-full bg-white/5" />
       <div className="relative flex items-center gap-4 pr-8">
         {(avatar || Icon) && (
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold ring-2 ring-white/40">
+          <span className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/20 text-lg font-bold ring-2 ring-white/40">
             {avatar ? initials(avatar) : Icon ? <Icon className="size-6" strokeWidth={1.9} /> : null}
+            {avatar && <DpImg id={avatarId} className="rounded-2xl" />}
           </span>
         )}
         <div className="min-w-0 flex-1">

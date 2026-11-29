@@ -23,6 +23,8 @@ export type LiveMarker = {
   lng: number;
   accuracy: number | null;
   initials: string;
+  /** Their live profile photo, drawn over the initials when there is one. */
+  photo?: string;
   label: string;
   sub?: string;
   color: string;
@@ -128,7 +130,7 @@ export function LiveMap({
       seen.add(g.id);
       const html =
         `<div class="gm-guard" style="--c:${g.color}" ${g.live ? "data-live" : ""} ${g.ghost ? "data-ghost" : selected === g.id ? "data-selected" : selected ? "data-dim" : ""}>` +
-        `<b>${g.heading != null ? `<i class="gm-dir" style="--r:${Math.round(g.heading)}deg"></i>` : ""}${esc(g.initials)}</b><span>${esc(g.label)}${g.sub ? ` <small>${esc(g.sub)}</small>` : ""}</span></div>`;
+        `<b>${g.heading != null ? `<i class="gm-dir" style="--r:${Math.round(g.heading)}deg"></i>` : ""}${esc(g.initials)}${g.photo ? `<img class="gm-face" src="${esc(g.photo)}" alt="">` : ""}</b><span>${esc(g.label)}${g.sub ? ` <small>${esc(g.sub)}</small>` : ""}</span></div>`;
       const existing = markers.current.get(g.id);
       if (existing) {
         existing.setPosition({ lat: g.lat, lng: g.lng });

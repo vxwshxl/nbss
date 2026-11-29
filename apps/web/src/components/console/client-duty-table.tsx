@@ -16,10 +16,12 @@ import {
 } from "@/components/console/preview-kit";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 
 export type ClientDutyRow = {
   id: string;
+  guardId?: string | null;
   guardName: string;
   siteName: string;
   /** Pre-formatted on the server. */
@@ -56,8 +58,9 @@ export function ClientDutyTable({
               <TableRow key={row.id} {...rowProps(() => setOpen(row))}>
                 <TableCell>
                   <span className="flex items-center gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-xs font-semibold text-accent-foreground">
                       {initials(row.guardName)}
+                      <DpImg id={row.guardId} />
                     </span>
                     <span className="font-medium">{row.guardName}</span>
                   </span>
@@ -75,6 +78,7 @@ export function ClientDutyTable({
           <>
             <PreviewHero
               avatar={open.guardName}
+              avatarId={open.guardId}
               title={open.guardName}
               meta={<span>{open.siteName}</span>}
               badge={<HeroPill>On duty now</HeroPill>}

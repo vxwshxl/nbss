@@ -59,6 +59,7 @@ import { BOOKING_STATUS_LABEL, type BookingStatus } from "@/lib/bookings";
 import { mapsUrl } from "@/lib/fence";
 import { BreaksEditor, breaksFit } from "@/components/console/breaks-editor";
 import { datesLabel, daysLabel, hoursLabel, type Break } from "@/lib/roster";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +89,7 @@ function shiftHours(minutes: number): string {
 }
 
 function PersonRow({
+  personId,
   name,
   code,
   phone,
@@ -95,6 +97,7 @@ function PersonRow({
   right,
   onOpen,
 }: {
+  personId?: string;
   name: string;
   code: string;
   phone: string | null;
@@ -107,8 +110,9 @@ function PersonRow({
       onClick={onOpen}
       className={cn("flex items-center gap-3 px-3.5 py-2.5", onOpen && "cursor-pointer transition-colors hover:bg-muted/60")}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+      <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-xs font-semibold text-accent-foreground">
         {initials(name)}
+        <DpImg id={personId} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">
@@ -290,6 +294,7 @@ export function SitePreviewDialog({
                     {d.onDuty.map((p) => (
                       <PersonRow
                         key={p.attendanceId}
+                        personId={p.id}
                         name={p.name}
                         code={p.code}
                         phone={p.phone}
@@ -308,6 +313,7 @@ export function SitePreviewDialog({
                     {d.regulars.map((p) => (
                       <PersonRow
                         key={p.id}
+                        personId={p.id}
                         name={p.name}
                         code={p.code}
                         phone={p.phone}
@@ -504,6 +510,7 @@ function PostedGuard({
   return (
     <>
       <PersonRow
+        personId={p.id}
         name={p.name}
         code={p.code}
         phone={p.phone}

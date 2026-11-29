@@ -229,6 +229,7 @@ export function AttendancePreviewDialog({
           <>
             <PreviewHero
               avatar={d.guard?.name ?? "?"}
+              avatarId={d.guard?.id}
               title={d.guard?.name ?? "My shift"}
               tone={d.status === "pending_review" ? "amber" : d.status === "rejected" || d.status === "absent" ? "rose" : "brand"}
               meta={

@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { addHandoverNote, deleteHandoverNote } from "@/app/console/handover/actions";
 import { PeriodCount as Count } from "@/components/console/period-switch";
 import { PhoneLink } from "@/components/console/preview-kit";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DpAvatarImage } from "@/components/dp";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dropdown } from "@/components/ui/dropdown";
@@ -23,6 +24,7 @@ export type HandoverNote = {
   siteName: string;
   district: string | null;
   author: string;
+  authorId: string | null;
   authorRole: string;
   authorCode: string | null;
   authorPhone: string | null;
@@ -179,7 +181,7 @@ function NoteItem({ n, canEdit, oneSite }: { n: HandoverNote; canEdit: boolean; 
   return (
     <li className={cn("group flex gap-3 px-4 py-4 transition-colors hover:bg-muted/30", pending && "opacity-50")}>
       <Avatar className="size-10">
-        {n.avatarUrl && <AvatarImage src={n.avatarUrl} alt="" />}
+        <DpAvatarImage id={n.authorId} fallbackSrc={n.avatarUrl} />
         <AvatarFallback className={cn("text-xs font-semibold", role.avatar)}>{initials(n.author)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0 flex-1 space-y-2">

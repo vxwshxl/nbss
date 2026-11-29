@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 
+import { useDpLookup } from "@/components/dp";
 import { MapListPicker, MapSearch } from "@/components/maps/map-search";
 import { MapFrame, useGoogleMap } from "@/components/maps/use-google-map";
 import { MAP_COLOR, circlePath, createHtmlMarker, esc, type HtmlMarker } from "@/lib/google-maps";
@@ -43,6 +44,7 @@ export type MapFieldPin = {
   lng: number;
   accuracy: number;
   note: string | null;
+  senderId?: string | null;
   senderName: string;
   senderRole: string;
   capturedAt: string;
@@ -250,6 +252,14 @@ export function SiteMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maps, map, selected]);
 
+  // The sender's profile photo for a pin's card, read when the card opens (not a
+  // dependency of the pins, so a new photo does not redraw them all).
+  const dpOf = useDpLookup();
+  const dpRef = useRef(dpOf);
+  useEffect(() => {
+    dpRef.current = dpOf;
+  }, [dpOf]);
+
   // Locations sent from the field: amber pins, each with a card to register a site there or delete it.
   useEffect(() => {
     if (!maps || !map) return;
@@ -263,8 +273,9 @@ export function SiteMap({
       drawn.push(ring);
       const open = () => {
         const when = new Date(p.capturedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+        const face = dpRef.current(p.senderId);
         const el = cardBody(
-          `<div class="gm-info-who" style="--c:${colour}"><i>${esc(initials(p.senderName))}</i><span><b>${esc(p.senderName)}</b><small>${esc(p.senderRole)}</small></span></div>` +
+          `<div class="gm-info-who" style="--c:${colour}"><i>${esc(initials(p.senderName))}${face ? `<img class="gm-face" src="${esc(face)}" alt="">` : ""}</i><span><b>${esc(p.senderName)}</b><small>${esc(p.senderRole)}</small></span></div>` +
             `<p class="gm-info-meta">${esc(when)} · GPS ±${Math.round(p.accuracy)} m</p>` +
             `<p class="gm-info-meta"><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank" rel="noreferrer">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</a></p>` +
             (p.siteName ? `<p class="gm-info-done">Registered as ${esc(p.siteName)}</p>` : ""),

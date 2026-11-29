@@ -18,6 +18,7 @@ import {
 } from "@/app/console/guards/actions";
 import { emptyGuardForm } from "@/app/console/guards/guard-state";
 import { startImpersonation } from "@/app/console/impersonate";
+import { DpAvatarImage } from "@/components/dp";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -300,6 +301,7 @@ export function GuardsWorkspace({
       cell: (r) => (
         <span className="flex items-center gap-2.5">
           <Avatar className="size-8 border border-border">
+            <DpAvatarImage id={r.id} />
             <AvatarFallback className="bg-muted text-[11px] font-semibold">
               {initials(r.full_name)}
             </AvatarFallback>

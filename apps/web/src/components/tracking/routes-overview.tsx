@@ -15,7 +15,7 @@ import type { TrailSite } from "@/components/tracking/trail-map";
 export const ROUTE_HUES = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#db2777", "#0891b2", "#65a30d", "#dc2626", "#4f46e5", "#0d9488"];
 
 /** `site` is null for field duty (a field officer checks in from anywhere): a path, no fence. */
-export type OverviewShift = { attendanceId: string; guardName: string; siteId: string | null; site: TrailSite | null; open: boolean };
+export type OverviewShift = { attendanceId: string; guardName: string; photo?: string; siteId: string | null; site: TrailSite | null; open: boolean };
 
 /**
  * Route history before a shift is picked: every listed shift's path on one map, each in
@@ -108,7 +108,7 @@ export function RoutesOverview({ shifts, onPick, className }: { shifts: Overview
       const end = pts.at(-1)!;
       const m = createHtmlMarker(maps, {
         position: end,
-        html: `<div class="gm-guard" style="--c:${hue}" ${s.open ? "data-live" : ""}><b>${esc(initials(s.guardName))}</b><span>${esc(s.guardName.split(" ")[0] ?? s.guardName)}</span></div>`,
+        html: `<div class="gm-guard" style="--c:${hue}" ${s.open ? "data-live" : ""}><b>${esc(initials(s.guardName))}${s.photo ? `<img class="gm-face" src="${esc(s.photo)}" alt="">` : ""}</b><span>${esc(s.guardName.split(" ")[0] ?? s.guardName)}</span></div>`,
         zIndex: 10,
         title: s.guardName,
         onClick: () => pick.current(s.attendanceId),

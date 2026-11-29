@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -64,6 +65,15 @@ export async function putObject(
   await r2().send(
     new PutObjectCommand({ Bucket: bucket(), Key: key, Body: body, ContentType: contentType }),
   );
+}
+
+/** Best effort: an object already gone is not an error. */
+export async function deleteObject(key: string): Promise<void> {
+  try {
+    await r2().send(new DeleteObjectCommand({ Bucket: bucket(), Key: key }));
+  } catch {
+    // Left behind at worst; nothing points at it any more.
+  }
 }
 
 /**

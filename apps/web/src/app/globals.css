@@ -939,12 +939,31 @@
  * avatar (live map) or the playback dot (route history). --r is the heading. */
 .gm-dir {
   position: absolute;
+  z-index: 1;
   left: 50%;
   top: 50%;
   width: 0;
   height: 0;
   transform: rotate(var(--r, 0deg));
   pointer-events: none;
+}
+/* A guard's live profile photo over their initials. The photo covers the coloured
+ * circle, so the state colour (inside, outside, SOS) moves onto the ring instead. */
+.gm-face {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  pointer-events: none;
+}
+.gm-guard b:has(.gm-face) {
+  border-color: var(--c);
+}
+.gm-info-who i:has(.gm-face) {
+  position: relative;
+  overflow: hidden;
 }
 .gm-dir::before {
   content: "";

@@ -44,7 +44,7 @@ export function TrailMap({
   /** Changes when the reader picks a moment from the timeline. */
   pan?: { lat: number; lng: number; key: string } | null;
   /** The guard, drawn as their own avatar at the head instead of a plain dot. */
-  who?: { initials: string; label: string } | null;
+  who?: { initials: string; label: string; photo?: string } | null;
   height?: number | string;
   className?: string;
   /** A place search at the top centre, and the frame's own full screen so it stays there. */
@@ -230,10 +230,10 @@ export function TrailMap({
 }
 
 /** The playback head, with its direction arrow when the guard is moving. */
-function headIcon(bearing: number | null, who?: { initials: string; label: string } | null): string {
+function headIcon(bearing: number | null, who?: { initials: string; label: string; photo?: string } | null): string {
   if (who) {
     const dir = bearing != null ? `<i class="gm-dir" style="--r:${Math.round((bearing + 360) % 360)}deg"></i>` : "";
-    return `<div class="gm-guard" style="--c:#2563eb" data-selected><b>${dir}${esc(who.initials)}</b><span>${esc(who.label)}</span></div>`;
+    return `<div class="gm-guard" style="--c:#2563eb" data-selected><b>${dir}${esc(who.initials)}${who.photo ? `<img class="gm-face" src="${esc(who.photo)}" alt="">` : ""}</b><span>${esc(who.label)}</span></div>`;
   }
   return `<span class="gm-head">${bearing != null ? `<i class="gm-dir" style="--r:${Math.round((bearing + 360) % 360)}deg;--c:#2563eb"></i>` : ""}</span>`;
 }

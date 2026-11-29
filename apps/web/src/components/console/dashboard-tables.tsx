@@ -13,11 +13,13 @@ import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { STATE_CHIP, STATE_LABEL, type GuardState } from "@/lib/tracking";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { cn } from "@/lib/utils";
 
 export type OnDutyRow = {
   id: string;
+  guardId?: string | null;
   guardName: string;
   guardCode: string;
   siteName: string;
@@ -52,8 +54,9 @@ export function OnDutyTable({ rows, canReview }: { rows: OnDutyRow[]; canReview:
               <TableRow key={r.id} {...rowProps(() => setOpenId(r.id))}>
                 <TableCell>
                   <span className="flex items-center gap-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-xs font-semibold text-accent-foreground">
                       {initials(r.guardName)}
+                      <DpImg id={r.guardId} />
                     </span>
                     <span>
                       <span className="block font-medium">{r.guardName}</span>
@@ -151,6 +154,7 @@ export function LiveSosPanel({ alerts }: { alerts: LiveSos[] }) {
 
 export type NotArrivedRow = {
   id: string;
+  guardId?: string | null;
   guardName: string;
   guardPhone: string | null;
   siteName: string;
@@ -181,8 +185,9 @@ export function NotArrivedPanel({ rows }: { rows: NotArrivedRow[] }) {
       <ul className="divide-y divide-amber-200/70 dark:divide-amber-500/20">
         {rows.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 px-6 py-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-amber-800">
+            <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-xs font-semibold text-amber-800">
               {initials(r.guardName)}
+              <DpImg id={r.guardId} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-medium">{r.guardName}</span>

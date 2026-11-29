@@ -155,6 +155,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
     const g = one(a.profiles as unknown as Person | null);
     return {
       id: a.id,
+      guardId: a.guard_id,
       guardName: g?.full_name ?? "A guard",
       guardCode: g?.employee_code ?? "",
       guardPhone: g?.phone ?? null,

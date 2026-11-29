@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Map as MapIcon, MapPinOff, Pause, Phone, Play, Radar, Search, Smartphone, TriangleAlert, X } from "lucide-react";
 
 import { PersonPreviewDialog } from "@/components/console/person-preview";
+import { useDpLookup } from "@/components/dp";
 import { ALL_SITES, DutyLine, RouteStats, RouteTimeline, SiteFilter, WakeButton, routeEvents, useShiftSos, type Duty } from "@/components/tracking/route-panel";
 import { focusLiveGuard } from "@/components/tracking/live-handoff";
 import { ROUTE_HUES, RoutesOverview } from "@/components/tracking/routes-overview";
@@ -142,16 +143,17 @@ export function RouteHistory({
   const [pan, setPan] = useState<{ lat: number; lng: number; key: string } | null>(null);
 
   const shift = shifts.find((s) => s.attendanceId === selected) ?? null;
+  const dpOf = useDpLookup();
   // The overview's colours follow the list's order, so a row and its path match.
   const hueOf = (id: string) => ROUTE_HUES[Math.max(0, shifts.findIndex((s) => s.attendanceId === id)) % ROUTE_HUES.length]!;
   const overview = useMemo(
-    () => shifts.slice(0, 80).map((s) => ({ attendanceId: s.attendanceId, guardName: s.guardName, siteId: s.siteId, site: s.site, open: !s.checkOutAt })),
-    [shifts],
+    () => shifts.slice(0, 80).map((s) => ({ attendanceId: s.attendanceId, guardName: s.guardName, photo: dpOf(s.guardId), siteId: s.siteId, site: s.site, open: !s.checkOutAt })),
+    [shifts, dpOf],
   );
   // Memoised: the map redraws its head whenever this changes.
   const who = useMemo(
-    () => (shift ? { initials: initials(shift.guardName), label: shift.guardName.split(" ")[0] ?? shift.guardName } : null),
-    [shift],
+    () => (shift ? { initials: initials(shift.guardName), label: shift.guardName.split(" ")[0] ?? shift.guardName, photo: dpOf(shift.guardId) } : null),
+    [shift, dpOf],
   );
 
   // What each open shift's phone has said since the page was drawn, over the server's.

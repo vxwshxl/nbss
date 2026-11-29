@@ -31,6 +31,7 @@ import {
 import { EVENTS, LIVE_MAP_CHANNEL, type LivePosition, type PositionBatch } from "@nbss/shared/realtime";
 
 import { PersonPreviewDialog } from "@/components/console/person-preview";
+import { DpImg, useDpLookup } from "@/components/dp";
 import { takeLiveFocus } from "@/components/tracking/live-handoff";
 import { LiveMap, type LiveMarker, type LiveSite } from "@/components/tracking/live-map";
 import { ALL_SITES, DutyLine, RouteStats, RouteTimeline, SiteFilter, WakeButton, routeEvents, useShiftSos, type Duty, type RouteEvent } from "@/components/tracking/route-panel";
@@ -187,6 +188,8 @@ export function LiveTracking({
   channels?: string[];
 }) {
   const router = useRouter();
+  // Profile photos for the pins (the rows draw theirs with <DpImg>).
+  const dpOf = useDpLookup();
   const now = useNow(10_000);
   // What realtime has told us since the page was drawn. Merged over the server's
   // positions below, the newer of the two winning, so a refresh never moves a dot back.
@@ -330,6 +333,7 @@ export function LiveTracking({
       lng: p!.lng,
       accuracy: p!.accuracy_m,
       initials: initials(g.name),
+      photo: dpOf(g.guardId),
       label: g.name.split(" ")[0] ?? g.name,
       sub: p!.battery != null ? `${p!.battery}%` : undefined,
       color: STATE_COLOR[state],
@@ -587,8 +591,9 @@ export function LiveTracking({
               return (
                 <li key={g.guardId} className={cn(open && "bg-sky-50 dark:bg-sky-500/10")}>
                   <button type="button" onClick={() => (open && atMoment ? backToNow() : pick(open ? null : g.guardId))} className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/50">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold text-white" style={{ background: STATE_COLOR[state] }}>
+                    <span className="relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-semibold text-white" style={{ background: STATE_COLOR[state] }}>
                       {initials(g.name)}
+                      <DpImg id={g.guardId} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">
@@ -687,8 +692,9 @@ function GuardCard({
       }
     >
       <div className="flex items-start gap-3 p-4 pb-3">
-        <button type="button" onClick={onProfile} aria-label={`${g.name}: full profile`} className="press grid size-12 shrink-0 place-items-center rounded-full text-base font-semibold text-white" style={{ background: STATE_COLOR[state] }}>
+        <button type="button" onClick={onProfile} aria-label={`${g.name}: full profile`} className="press relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-full text-base font-semibold text-white" style={{ background: STATE_COLOR[state] }}>
           {initials(g.name)}
+          <DpImg id={g.guardId} />
         </button>
         <div className="min-w-0 flex-1">
           {/* While an earlier moment is shown, the name brings the map back to now. */}

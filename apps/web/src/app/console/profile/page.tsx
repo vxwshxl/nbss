@@ -5,6 +5,7 @@ import { ExternalLink, IdCard, UserRound } from "lucide-react";
 import { Mark } from "@/components/brand";
 import { PageHeader } from "@/components/console/page-header";
 import { DetailsForm } from "@/components/console/profile-forms";
+import { DpAvatarImage } from "@/components/dp";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
@@ -30,6 +31,8 @@ export default async function ProfilePage() {
       <Panel tone="indigo" title="Account" icon={IdCard}>
         <div className="flex flex-wrap items-center gap-4">
           <Avatar className="size-14 border border-border">
+            {/* Taken live in the phone app; a website account has no camera step. */}
+            <DpAvatarImage id={profile.id} fallbackSrc={profile.avatar_url} />
             <AvatarFallback className="bg-foreground text-base font-semibold text-background">
               {initials(profile.full_name)}
             </AvatarFallback>

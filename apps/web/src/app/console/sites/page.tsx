@@ -38,7 +38,7 @@ export default async function SitesPage() {
     // Locations sent from the field (0073), newest first.
     supabase
       .from("location_pins")
-      .select("id, lat, lng, accuracy_m, note, captured_at, site_id, sender:profiles!location_pins_sent_by_fkey(full_name, role, trade), site:sites(name)")
+      .select("id, lat, lng, accuracy_m, note, captured_at, site_id, sent_by, sender:profiles!location_pins_sent_by_fkey(full_name, role, trade), site:sites(name)")
       .order("created_at", { ascending: false })
       .limit(200),
   ]);
@@ -54,6 +54,7 @@ export default async function SitesPage() {
       lng: p.lng,
       accuracy: p.accuracy_m,
       note: p.note,
+      senderId: p.sent_by,
       senderName: sender?.full_name ?? "Someone",
       senderRole: sender ? roleLabel(sender.role as never, sender.trade) : "Staff",
       capturedAt: p.captured_at,

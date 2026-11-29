@@ -75,7 +75,7 @@ export default async function ClientSitePage() {
   const [onDuty, month, sites] = await Promise.all([
     supabase
       .from("client_attendance")
-      .select("id, site_id, site_name, guard_name, check_in_at")
+      .select("id, site_id, site_name, guard_id, guard_name, check_in_at")
       .is("check_out_at", null)
       .order("check_in_at", { ascending: false }),
     supabase
@@ -177,6 +177,7 @@ export default async function ClientSitePage() {
             deskPhone={company.phone}
             rows={live.map((row, i) => ({
               id: row.id ?? String(i),
+              guardId: row.guard_id,
               guardName: row.guard_name ?? "-",
               siteName: row.site_name ?? "-",
               since: row.check_in_at ? time(row.check_in_at) : "-",

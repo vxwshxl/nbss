@@ -56,6 +56,7 @@ import { SHIFT_TYPES, shiftTypeFor, shiftTypeLabel } from "@nbss/shared/shifts";
 
 import { BreaksEditor, breaksFit } from "@/components/console/breaks-editor";
 import { WEEKDAYS, clock, datesLabel, dayHeading, daysLabel, hoursLabel, istDay, type Break } from "@/lib/roster";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { cn } from "@/lib/utils";
 
@@ -120,6 +121,7 @@ export type RosterGuard = {
 
 type OffRoster = {
   id: string;
+  guardId: string;
   guardName: string;
   guardCode: string;
   guardPhone: string | null;
@@ -321,8 +323,9 @@ export function RosterWorkspace({
               <ul className="divide-y divide-app-line-soft">
                 {notArrived.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 px-6 py-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-xs font-semibold text-rose-700">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-rose-50 text-xs font-semibold text-rose-700">
                       {initials(s.guardName)}
+                      <DpImg id={s.guardId} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{s.guardName}</span>
@@ -341,8 +344,9 @@ export function RosterWorkspace({
               <ul className="divide-y divide-app-line-soft">
                 {offRoster.map((a) => (
                   <li key={a.id} className="flex items-center gap-3 px-6 py-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-800">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-amber-50 text-xs font-semibold text-amber-800">
                       {initials(a.guardName)}
+                      <DpImg id={a.guardId} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{a.guardName}</span>
@@ -369,8 +373,9 @@ export function RosterWorkspace({
               <ul className="divide-y divide-app-line-soft">
                 {upNext.map((s) => (
                   <li key={s.id} className="flex items-center gap-3 px-6 py-3">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-xs font-semibold text-sky-700">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-50 text-xs font-semibold text-sky-700">
                       {initials(s.guardName)}
+                      <DpImg id={s.guardId} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-medium">{s.guardName}</span>
@@ -429,11 +434,12 @@ export function RosterWorkspace({
                               key={p.guardId}
                               title={p.name}
                               className={cn(
-                                "flex size-8 items-center justify-center rounded-full border-2 border-card text-[10px] font-semibold",
+                                "relative flex size-8 items-center justify-center overflow-hidden rounded-full border-2 border-card text-[10px] font-semibold",
                                 p.onDuty ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground",
                               )}
                             >
                               {initials(p.name)}
+                              <DpImg id={p.guardId} />
                             </span>
                           ))}
                         </span>
@@ -524,8 +530,9 @@ export function RosterWorkspace({
                   <ul className="divide-y divide-app-line-soft overflow-hidden rounded-xl border border-app-line-soft">
                     {site.posted.map((p) => (
                       <li key={p.postingId} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                        <span className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent text-xs font-semibold text-accent-foreground">
                           {initials(p.name)}
+                          <DpImg id={p.guardId} />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium">

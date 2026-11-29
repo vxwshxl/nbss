@@ -1,0 +1,94 @@
+import { NextResponse } from "next/server";
+
+import { currentSession } from "@/lib/auth";
+import { deleteObject, putObject } from "@/lib/r2";
+import { supabaseAdmin } from "@/lib/supabase/server";
+
+/**
+ * A worker's profile photo (DP), taken live in the phone app and stored here.
+ *
+ * The app has no cookies, so it sends its Supabase session as a bearer token,
+ * which `currentSession` reads as it does a cookie. The phone has already
+ * framed and sent a square photo; this re-encodes it to a small WebP — one
+ * size, heavily compressed, EXIF stripped — so the bucket never holds a
+ * ten-megabyte original. Each photo gets its own key, under `profiles/<id>/`,
+ * and the one it replaces is deleted, so a person never has more than one face
+ * stored. A new key per photo is also the cache version: every avatar URL
+ * carries it, so a changed face is a new URL and an old one can be cached for
+ * as long as the browser likes. The key is written onto `profiles.photo_key`,
+ * which is in the realtime publication, so the console and the app see the new
+ * face the moment it lands.
+ *
+ * Deliberately phone-only: there is no console form that posts here. A live
+ * photo is the point — a face the office can trust is the person on the ground,
+ * not a picture chosen from a gallery.
+ *
+ * POST /api/profile/photo   body: image bytes (image/webp or image/jpeg)
+ *   → { ok: true, key } or { ok: false, error }
+ */
+export const dynamic = "force-dynamic";
+
+/** The stored face: one square, small enough to send on a weak signal. */
+const SIZE = 480;
+/** Anything larger than this arriving is a mistake or abuse, not a photo. */
+const MAX_BYTES = 12 * 1024 * 1024;
+
+export async function POST(req: Request) {
+  const session = await currentSession();
+  if (!session) {
+    return NextResponse.json({ ok: false, error: "Please sign in again." }, { status: 401 });
+  }
+  // Clients sign in with Google and carry that photo; the live DP is for the
+  // people who work a site and whom the office has to recognise.
+  if (session.realProfile.role === "client") {
+    return NextResponse.json({ ok: false, error: "A profile photo is for staff accounts." }, { status: 403 });
+  }
+
+  const type = req.headers.get("content-type") ?? "";
+  if (!/^image\/(webp|jpe?g|png)$/i.test(type)) {
+    return NextResponse.json({ ok: false, error: "Send the photo as an image." }, { status: 415 });
+  }
+
+  const raw = Buffer.from(await req.arrayBuffer());
+  if (raw.byteLength === 0) {
+    return NextResponse.json({ ok: false, error: "The photo was empty." }, { status: 400 });
+  }
+  if (raw.byteLength > MAX_BYTES) {
+    return NextResponse.json({ ok: false, error: "That photo is too large." }, { status: 413 });
+  }
+
+  let webp: Buffer;
+  try {
+    const sharp = (await import("sharp")).default;
+    webp = await sharp(raw, { failOn: "none" })
+      .rotate() // honour the EXIF orientation, then drop the metadata below
+      .resize(SIZE, SIZE, { fit: "cover", position: "attention" })
+      .webp({ quality: 72, effort: 4 })
+      .toBuffer();
+  } catch {
+    return NextResponse.json({ ok: false, error: "That image could not be read." }, { status: 400 });
+  }
+
+  // The real account, never an impersonated one: a developer viewing the console
+  // as a guard is not that guard standing in front of a camera.
+  const id = session.realProfile.id;
+  const key = `profiles/${id}/dp-${Date.now()}.webp`;
+  try {
+    await putObject(key, webp, "image/webp");
+  } catch {
+    return NextResponse.json({ ok: false, error: "The photo could not be saved. Try again." }, { status: 502 });
+  }
+
+  // The admin client, not the caller's session: a worker's own RLS does not let
+  // them write their profile, and we have already proven who they are above.
+  const db = supabaseAdmin();
+  const { data: before } = await db.from("profiles").select("photo_key").eq("id", id).maybeSingle();
+  const { error } = await db.from("profiles").update({ photo_key: key }).eq("id", id);
+  if (error) {
+    await deleteObject(key);
+    return NextResponse.json({ ok: false, error: "The photo was saved but not recorded. Try again." }, { status: 502 });
+  }
+  if (before?.photo_key && before.photo_key !== key) await deleteObject(before.photo_key);
+
+  return NextResponse.json({ ok: true, key });
+}

@@ -13,6 +13,7 @@ import {
 } from "@/components/console/impersonation";
 import { UserMenu } from "@/components/console/user-menu";
 import { Assistant } from "@/components/ai/assistant";
+import { DpProvider } from "@/components/dp";
 import { RealtimeRefresher } from "@/components/realtime-refresher";
 import { AppShell, WebsiteTag } from "@/components/shell/app-shell";
 import { isAssistantConfigured } from "@/lib/ai/assistant";
@@ -114,6 +115,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
   }
 
   return (
+    // Profile photos for every avatar in the console, kept live from the realtime feed.
+    <DpProvider>
     <AppShell
       brand={site.shortName}
       brandHref={homeFor(profile.role)}
@@ -169,6 +172,7 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
           name={profile.full_name}
           code={profile.employee_code}
           roleLabel={roleLabel(profile.role, profile.trade)}
+          userId={profile.id}
           photoUrl={profile.avatar_url}
           signOut={signOut}
         />
@@ -186,5 +190,6 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
       <div key="page" className="contents">{children}</div>
       </div>
     </AppShell>
+    </DpProvider>
   );
 }

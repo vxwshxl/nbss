@@ -192,6 +192,7 @@ export default async function ConsoleDashboard() {
     return [
       {
         id: s.id,
+        guardId: s.guard_id,
         guardName: g?.full_name ?? "A guard",
         guardPhone: g?.phone ?? null,
         siteName: place?.name ?? "a site",
@@ -208,6 +209,7 @@ export default async function ConsoleDashboard() {
     const place = one(row.sites as unknown as { name: string; district: string | null } | null);
     return {
       id: row.id,
+      guardId: row.guard_id,
       guardName: guard?.full_name ?? "-",
       guardCode: guard?.employee_code ?? "",
       siteName: place?.name ?? "-",

@@ -29,7 +29,7 @@ export async function HandoverView({ siteId, searchParams }: { siteId?: string; 
       supabase
         .from("handover_notes")
         .select(
-          "id, site_id, attendance_id, body, created_at, profiles!handover_notes_author_id_fkey(full_name, role, employee_code, phone, avatar_url), sites(name, district), attendance(check_in_at, check_out_at)",
+          "id, site_id, attendance_id, author_id, body, created_at, profiles!handover_notes_author_id_fkey(full_name, role, employee_code, phone, avatar_url), sites(name, district), attendance(check_in_at, check_out_at)",
         )
         .gte("created_at", from.toISOString())
         .lt("created_at", to.toISOString())
@@ -72,6 +72,7 @@ export async function HandoverView({ siteId, searchParams }: { siteId?: string; 
       siteName: s?.name ?? "A site",
       district: s?.district ?? null,
       author: p?.full_name ?? "Someone",
+      authorId: n.author_id,
       authorRole: p?.role ?? "guard",
       authorCode: p?.employee_code ?? null,
       authorPhone: p?.phone ?? null,

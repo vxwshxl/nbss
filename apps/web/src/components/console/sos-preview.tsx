@@ -47,6 +47,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusPill } from "@/components/ui/status-pill";
 import { mapsUrl } from "@/lib/fence";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 
 const RESPONSE_LABEL: Record<string, { label: string; tone: "emerald" | "sky" | "slate" }> = {
@@ -206,7 +207,7 @@ export function SosPreviewDialog({ id, onClose }: { id: string | null; onClose: 
                     <ul className="divide-y divide-app-line-soft rounded-xl border border-app-line-soft">
                       {d.recipients.map((r) => (
                         <li key={r.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">{initials(r.name)}</span>
+                          <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[11px] font-semibold">{initials(r.name)}<DpImg id={r.id} /></span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-medium">{r.name}</span>
                             <span className="block truncate text-xs text-muted-foreground">
@@ -265,8 +266,9 @@ export function SosPreviewDialog({ id, onClose }: { id: string | null; onClose: 
                   <ul className="divide-y divide-app-line-soft rounded-xl border border-app-line-soft">
                     {d.responders.map((r) => (
                       <li key={r.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
+                        <span className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[11px] font-semibold">
                           {initials(r.name)}
+                          <DpImg id={r.id} />
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{r.name}</span>

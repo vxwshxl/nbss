@@ -20,6 +20,7 @@ import { personPreview, type DayMark, type PersonPreview } from "@/app/console/g
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field, PhoneLink, Stat } from "@/components/console/preview-kit";
 import { StatusPill } from "@/components/ui/status-pill";
+import { DpImg } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { daysLabel, hoursLabel } from "@/lib/roster";
 import { cn } from "@/lib/utils";
@@ -91,8 +92,9 @@ function Card({ p, children }: { p: PersonPreview; children?: React.ReactNode })
         <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-white/10" />
         <div aria-hidden className="pointer-events-none absolute -bottom-20 left-1/3 size-40 rounded-full bg-white/5" />
         <div className="relative flex items-center gap-4 pr-8">
-          <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-xl font-bold ring-2 ring-white/40">
+          <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/20 text-xl font-bold ring-2 ring-white/40">
             {initials(p.name)}
+            <DpImg id={p.id} className="rounded-2xl" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-bold">{p.name}</p>
