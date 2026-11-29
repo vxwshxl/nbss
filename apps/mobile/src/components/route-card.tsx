@@ -50,6 +50,7 @@ export function RouteCard({
   attendanceId,
   open,
   name,
+  who,
   site,
   title,
 }: {
@@ -58,6 +59,8 @@ export function RouteCard({
   open: boolean;
   /** First name, for the dot's label. */
   name: string;
+  /** Their profile id: their photo in the dot. */
+  who?: string;
   site: MapSite | null;
   /** "Today's route", "Route · 27 Oct". */
   title: string;
@@ -70,7 +73,7 @@ export function RouteCard({
   const fences = useMemo(() => (site ? [{ id: site.id, name: site.name, ring: fenceRing(site), tone: MAP_COLOR.inside, quiet: true }] : []), [site]);
   const path = useMemo(() => ({ points: route.points, upTo: picked?.index ?? null }), [route.points, picked?.index]);
   const dot = at
-    ? [{ id: "guard", lat: at.lat, lng: at.lng, tone: at.inside === false ? MAP_COLOR.outside : MAP_COLOR.me, label: name, initials: initialsOf(name), sub: picked ? istTime(new Date(picked.at).toISOString()) : undefined, frame: false }]
+    ? [{ id: "guard", who, lat: at.lat, lng: at.lng, tone: at.inside === false ? MAP_COLOR.outside : MAP_COLOR.me, label: name, initials: initialsOf(name), sub: picked ? istTime(new Date(picked.at).toISOString()) : undefined, frame: false }]
     : [];
   return (
     <Panel tone="sky" icon={Navigation2} title={title} subtitle={route.ready ? `${route.points.length} points` : "Loading the route…"} bare>
@@ -100,6 +103,7 @@ export function RouteMapPanel({
   attendanceId,
   route,
   name,
+  who,
   site,
   title,
   moment,
@@ -108,6 +112,8 @@ export function RouteMapPanel({
   attendanceId: string;
   route: RouteData;
   name: string;
+  /** Their profile id: their photo in the dot. */
+  who?: string;
   site: MapSite | null;
   title: string;
   moment: number | null;
@@ -121,7 +127,7 @@ export function RouteMapPanel({
   const fences = useMemo(() => (site ? [{ id: site.id, name: site.name, ring: fenceRing(site), tone: MAP_COLOR.inside, quiet: true }] : []), [site]);
   const path = useMemo(() => ({ points: route.points, upTo: picked?.index ?? null }), [route.points, picked?.index]);
   const dot = at
-    ? [{ id: "guard", lat: at.lat, lng: at.lng, tone: at.inside === false ? MAP_COLOR.outside : MAP_COLOR.me, label: name, initials: initialsOf(name), sub: picked ? istTime(new Date(picked.at).toISOString()) : undefined, frame: false }]
+    ? [{ id: "guard", who, lat: at.lat, lng: at.lng, tone: at.inside === false ? MAP_COLOR.outside : MAP_COLOR.me, label: name, initials: initialsOf(name), sub: picked ? istTime(new Date(picked.at).toISOString()) : undefined, frame: false }]
     : [];
 
   return (

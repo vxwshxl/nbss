@@ -352,6 +352,7 @@ export function PersonPage({ id }: { id: string }) {
               attendanceId={shown.id}
               route={route}
               name={d.name.split(" ")[0] ?? d.name}
+              who={d.id}
               site={shown.fence}
               // Date on the first line, the site on its own line below.
               title={!shown.out ? "Route so far" : `Route · ${shortDay(shown.in)}\n${shown.site}`}

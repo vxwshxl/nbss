@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Image, type ImageSource } from "expo-image";
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
 import MapView, { Circle, Marker, Polygon, Polyline, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from "react-native-maps";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
@@ -6,6 +7,7 @@ import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { runsByFence } from "@nbss/shared/trail";
 
 import { Text } from "@/components/text";
+import { useDpLookup } from "@/lib/dp";
 import { font } from "@/theme/tokens";
 
 import { MAP_COLOR, initialsOf, type MapPoint } from "./live-map/shared";
@@ -42,6 +44,8 @@ export type MapPerson = MapPoint & {
   sub?: string;
   /** In the circle; from `label` when not given. */
   initials?: string;
+  /** Whose profile photo fills the circle, when they have one (a profile id). */
+  who?: string | null;
   /** Degrees from north: a pointer turns around the circle, as on the website. */
   heading?: number | null;
   tone: string;
@@ -111,6 +115,8 @@ export function MapCanvas({
   onFencePress,
   style,
 }: MapCanvasProps) {
+  // Profile photos for the circles, from the map of who has one (lib/dp.tsx).
+  const dpOf = useDpLookup();
   const map = useRef<MapView>(null);
   const ready = useRef(false);
   // Zoomed out past a few streets: names and site labels would pile on each other, so
@@ -243,30 +249,14 @@ export function MapCanvas({
             circle wherever the measured box happened to centre, which drifted off the
             point as the map zoomed out. */}
         {people.map((p) => {
-          const g = geometry(p.big);
+          const photo = p.who ? dpOf(p.who) : null;
           return (
-            <SettledMarker
-              key={`${p.id}-${p.tone}-${p.big ? 1 : 0}-${Math.round((p.heading ?? -1) / 10)}`}
-              coordinate={{ latitude: p.lat, longitude: p.lng }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              centerOffset={{ x: 0, y: 0 }}
-              zIndex={p.big ? 900 : 100}
-              onPress={onPersonPress ? () => onPersonPress(p.id) : undefined}
-            >
-              <View style={{ width: g.box, height: g.box, alignItems: "center", justifyContent: "center" }}>
-                {p.big && <View style={{ position: "absolute", width: g.halo, height: g.halo, borderRadius: g.halo / 2, backgroundColor: alpha(p.tone, 0.28) }} />}
-                {p.heading != null && (
-                  <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${Math.round(p.heading)}deg` }] }]}>
-                    <View style={[styles.pointer, { top: g.box / 2 - g.circle / 2 - 10, left: g.box / 2 - 7, borderBottomColor: p.tone }]} />
-                  </View>
-                )}
-                <View style={[styles.whoCircle, { width: g.circle, height: g.circle, borderRadius: g.circle / 2, backgroundColor: p.tone, borderWidth: p.big ? 3 : 2.5 }]}>
-                  <Text style={[styles.whoInitials, p.big && styles.whoInitialsBig]} numberOfLines={1} clip>
-                    {p.initials ?? initialsOf(p.label)}
-                  </Text>
-                </View>
-              </View>
-            </SettledMarker>
+            <PersonMarker
+              key={`${p.id}-${p.tone}-${p.big ? 1 : 0}-${Math.round((p.heading ?? -1) / 10)}-${photo?.cacheKey ?? photo?.uri ?? ""}`}
+              p={p}
+              photo={photo}
+              onPress={onPersonPress}
+            />
           );
         })}
         {people.map((p) => {
@@ -372,14 +362,80 @@ const FAR_DELTA = 0.03;
  * text has been measured and keeps that: a chip cut short ("ALONGBAR 7"). Tracking
  * for ever redraws every marker on every frame. Each new key starts tracking again.
  */
-function SettledMarker(props: ComponentProps<typeof Marker>) {
+function SettledMarker({ hold = false, ...props }: ComponentProps<typeof Marker> & { hold?: boolean }) {
   const [settling, setSettling] = useState(true);
+  // A photo still loading holds it, up to HOLD_MAX_MS (a photo that never arrives must
+  // not leave the marker redrawing for ever).
+  const [held, setHeld] = useState(true);
   useEffect(() => {
     const t = setTimeout(() => setSettling(false), 700);
-    return () => clearTimeout(t);
+    const h = setTimeout(() => setHeld(false), HOLD_MAX_MS);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(h);
+    };
   }, []);
-  return <Marker {...props} tracksViewChanges={settling} />;
+  return <Marker {...props} tracksViewChanges={settling || (hold && held)} />;
 }
+
+/** The longest a marker keeps redrawing while its photo loads. */
+const HOLD_MAX_MS = 6000;
+
+/**
+ * One person's circle: the state colour as a ring, their photo in it when they have
+ * one, else their initials. The marker redraws only while the photo loads, then is
+ * frozen like the rest, so a map of a hundred people costs nothing once drawn; a
+ * changed photo comes with a new key (MapCanvas) and loads afresh.
+ */
+const PersonMarker = memo(function PersonMarker({ p, photo, onPress }: { p: MapPerson; photo: ImageSource | null; onPress?: (id: string) => void }) {
+  const g = geometry(p.big);
+  // Loaded (or failed: the initials then stay): the marker may settle.
+  const [done, setDone] = useState(false);
+  return (
+    <SettledMarker
+      coordinate={{ latitude: p.lat, longitude: p.lng }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      centerOffset={{ x: 0, y: 0 }}
+      zIndex={p.big ? 900 : 100}
+      onPress={onPress ? () => onPress(p.id) : undefined}
+      hold={!!photo && !done}
+    >
+      <View style={{ width: g.box, height: g.box, alignItems: "center", justifyContent: "center" }}>
+        {p.big && <View style={{ position: "absolute", width: g.halo, height: g.halo, borderRadius: g.halo / 2, backgroundColor: alpha(p.tone, 0.28) }} />}
+        {p.heading != null && (
+          <View style={[StyleSheet.absoluteFill, { transform: [{ rotate: `${Math.round(p.heading)}deg` }] }]}>
+            <View style={[styles.pointer, { top: g.box / 2 - g.circle / 2 - 10, left: g.box / 2 - 7, borderBottomColor: p.tone }]} />
+          </View>
+        )}
+        <View
+          style={[
+            styles.whoCircle,
+            { width: g.circle, height: g.circle, borderRadius: g.circle / 2, backgroundColor: p.tone, borderWidth: p.big ? 3 : 2.5 },
+            // With a photo the ring is the state colour, as on the website.
+            photo ? { borderColor: p.tone, overflow: "hidden" } : null,
+          ]}
+        >
+          <Text style={[styles.whoInitials, p.big && styles.whoInitialsBig]} numberOfLines={1} clip>
+            {p.initials ?? initialsOf(p.label)}
+          </Text>
+          {photo ? (
+            <Image
+              source={photo}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              // No fade: the marker is a snapshot, and a half-faded frame could be the one kept.
+              transition={0}
+              // A beat after it loads, so the frame the marker freezes on has the photo drawn.
+              onLoad={() => setTimeout(() => setDone(true), 300)}
+              onError={() => setDone(true)}
+            />
+          ) : null}
+        </View>
+      </View>
+    </SettledMarker>
+  );
+});
 
 function centre(ring: [number, number][]): { latitude: number; longitude: number } {
   let lat = 0;

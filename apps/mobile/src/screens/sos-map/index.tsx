@@ -80,7 +80,7 @@ export function SosMap({ failed }: { failed?: string }) {
             (() => {
               // As the website: grey and no pointer once their phone has gone quiet.
               const state = f.heard_at ? guardState({ recorded_at: f.heard_at, inside_fence: f.inside }, false, now) : "offline";
-              return { id: f.id, lat: f.lat, lng: f.lng, label: first(f.name), initials: initialsOf(f.name), sub: f.battery != null ? `${f.battery}%` : undefined, heading: liveHeading(state, f.heading), tone: STATE_COLOR[state] };
+              return { id: f.id, who: f.id, lat: f.lat, lng: f.lng, label: first(f.name), initials: initialsOf(f.name), sub: f.battery != null ? `${f.battery}%` : undefined, heading: liveHeading(state, f.heading), tone: STATE_COLOR[state] };
             })(),
           ] : [])),
     [friends, now],

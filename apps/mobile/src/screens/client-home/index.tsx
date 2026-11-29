@@ -123,6 +123,7 @@ export function ClientHome() {
         .map((p) => ({ p, state: guardState(p, false, now) }))
         .map(({ p, state }) => ({
           id: p.guard_id,
+          who: p.guard_id,
           lat: p.lat,
           lng: p.lng,
           label: names.get(p.guard_id)!.split(" ")[0],

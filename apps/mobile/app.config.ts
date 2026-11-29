@@ -33,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "nbss-operations",
   owner: "vxwshxl",
   scheme: "nbss",
-  version: "1.5.0",
+  version: "1.5.2",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   userInterfaceStyle: "light",

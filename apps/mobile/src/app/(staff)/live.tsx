@@ -239,6 +239,7 @@ export default function LiveRoute() {
         const at = mine && momentAt ? momentAt : p;
         return {
           id: p.guard_id,
+          who: p.guard_id,
           lat: at.lat,
           lng: at.lng,
           label: first,

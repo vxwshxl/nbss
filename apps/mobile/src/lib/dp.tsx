@@ -241,6 +241,21 @@ export function useDpSource(id: string | null | undefined): ImageSource | null {
   }, [id, key, token]);
 }
 
+/** Where to read a photo from, for many people at once (the map): one function, not a hook per person. */
+export function useDpLookup(): (id: string | null | undefined) => ImageSource | null {
+  const { photos, token } = useContext(PhotosContext);
+  return useCallback(
+    (id: string | null | undefined) => {
+      const key = id ? photos[id] : undefined;
+      if (!id || !key) return null;
+      // Small Google photos: a map circle is 30 points across.
+      if (isGooglePhoto(key)) return { uri: key.replace(/=s\d+(-c)?$/, "=s96-c") };
+      return { uri: photoUrl(id, key), headers: token ? { authorization: `Bearer ${token}` } : undefined, cacheKey: `dp:${key}` };
+    },
+    [photos, token],
+  );
+}
+
 /** The profile-photo gate, for check-in buttons, Me and the camera host. */
 export function useDpGate(): GateState {
   const gate = useContext(GateContext);
