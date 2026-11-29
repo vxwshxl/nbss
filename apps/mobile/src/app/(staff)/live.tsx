@@ -33,9 +33,13 @@ import { supabase } from "@/lib/supabase";
 import { color, radius, shadow, space } from "@/theme/tokens";
 
 type Person = { id: string; full_name: string; employee_code: string; phone: string | null; avatar_url: string | null };
+/** A check-in still open: on duty, whether or not the phone has sent a fix yet. */
+type OpenDuty = { guard_id: string; site_id: string | null; check_in_at: string };
 type Board = {
   sites: (Site & { client_name: string | null })[];
   names: Map<string, Person>;
+  /** Everyone checked in now, as the website counts them: the punch, not the GPS. */
+  open: OpenDuty[];
   /** Guards posted to each site (the standing posting), by site id. */
   posted: Map<string, string[]>;
 };
@@ -43,16 +47,19 @@ type Board = {
 const SITE_COLUMNS = "id, name, client_name, district, address, lat, lng, geofence_radius_m, max_accuracy_m, shift_start, shift_end, polygon";
 
 async function loadBoard(): Promise<Board> {
-  const [sites, people, posts] = await Promise.all([
+  const [sites, people, posts, open] = await Promise.all([
     supabase.from("sites").select(SITE_COLUMNS).eq("active", true).order("name"),
-    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, phone, avatar_url").eq("role", "guard").eq("active", true)),
+    // Field staff of every kind: supervisors and field officers check in too (0082).
+    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, phone, avatar_url").in("role", ["guard", "supervisor", "field_officer"]).eq("active", true)),
     fetchAll(supabase.from("site_postings").select("site_id, guard_id").eq("active", true)),
+    fetchAll(supabase.from("attendance").select("guard_id, site_id, check_in_at").is("check_out_at", null)),
   ]);
   const posted = new Map<string, string[]>();
   for (const p of posts.data ?? []) posted.set(p.site_id, [...(posted.get(p.site_id) ?? []), p.guard_id]);
   return {
     sites: (sites.data ?? []) as Board["sites"],
     names: new Map(((people.data ?? []) as Person[]).map((p) => [p.id, p])),
+    open: (open.data ?? []) as OpenDuty[],
     posted,
   };
 }
@@ -170,6 +177,14 @@ export default function LiveRoute() {
 
   // Only this side of Test / Live: the guards the (mode-filtered) profiles query returned.
   const list = useMemo(() => (board ? Object.values(positions).filter((p) => board.names.has(p.guard_id)) : []), [positions, board]);
+  // Checked in, but no fix from their phone yet (GPS still finding them, or a role the
+  // app does not track): on duty all the same, as the website counts them, under "no
+  // signal". Not on the map: there is nowhere to put them.
+  const waiting = useMemo(
+    () => (board ? board.open.filter((a) => board.names.has(a.guard_id) && !positions[a.guard_id]) : []),
+    [positions, board],
+  );
+  const onDuty = useMemo(() => [...list, ...waiting], [list, waiting]);
   const site = board?.sites.find((s) => s.id === picked) ?? null;
   const focus = focusAsked === "guard" && guard && !positions[guard] ? (group ? "group" : picked ? "site" : "all") : focusAsked;
   // Gone off duty while looked at: the sheet and the map go back to where they were picked from.
@@ -207,6 +222,7 @@ export default function LiveRoute() {
   const inGroup = (p: LivePosition, g: Group) => bucket(p) === g;
   const counted = { inside: 0, outside: 0, quiet: 0, sos: 0 };
   for (const p of list) counted[bucket(p)]++;
+  counted.quiet += waiting.length;
 
   // A card picked (Inside, Outside, No signal, SOS): the map shows only those guards,
   // framed, and keeps up as they move between groups. The guard picked always shows.
@@ -336,7 +352,7 @@ export default function LiveRoute() {
                 Live{lastAt ? ` · updated ${istTime(lastAt)}` : " · loading…"}
               </Text>
               <Text variant="title" weight="semibold">
-                {list.length} on duty · {board?.sites.length ?? 0} {board?.sites.length === 1 ? "site" : "sites"}
+                {onDuty.length} on duty · {board?.sites.length ?? 0} {board?.sites.length === 1 ? "site" : "sites"}
               </Text>
               <View style={styles.counts}>
                 <Count value={counted.inside} label="inside" tone="#059669" active={group === "inside"} onPress={() => toggleGroup("inside")} />
@@ -362,6 +378,7 @@ export default function LiveRoute() {
             site={site}
             board={board}
             here={list.filter((p) => p.site_id === site.id)}
+            waiting={waiting.filter((a) => a.site_id === site.id)}
             alerts={alerts.filter((a) => a.site_id === site.id)}
             now={now}
             onPerson={pickGuard}
@@ -378,6 +395,7 @@ export default function LiveRoute() {
               <PeoplePanel
                 group={group}
                 people={grouped}
+                waiting={group === "quiet" ? waiting : []}
                 names={board.names}
                 siteNames={siteNames}
                 now={now}
@@ -386,7 +404,7 @@ export default function LiveRoute() {
               />
             )}
 
-            <SitesPanel sites={board?.sites ?? []} list={list} posted={board?.posted} sosSites={sosSites} onPick={pick} />
+            <SitesPanel sites={board?.sites ?? []} list={onDuty} posted={board?.posted} sosSites={sosSites} onPick={pick} />
           </>
         )}
         <View style={styles.sheetEnd} />
@@ -513,6 +531,7 @@ function heard(iso: string, now: number): string {
 function PeoplePanel({
   group,
   people,
+  waiting,
   names,
   siteNames,
   now,
@@ -521,6 +540,8 @@ function PeoplePanel({
 }: {
   group: Group;
   people: LivePosition[];
+  /** Checked in with no fix yet: listed after the rest. */
+  waiting: OpenDuty[];
   names: Map<string, Person>;
   siteNames: Map<string, string>;
   now: number;
@@ -529,11 +550,12 @@ function PeoplePanel({
 }) {
   const g = GROUP[group];
   const page = useShowMore(people, group);
+  const total = people.length + waiting.length;
   return (
     <Panel
       tone={g.tone}
       icon={group === "sos" ? Siren : Users}
-      title={`${people.length} · ${g.title}`}
+      title={`${total} · ${g.title}`}
       subtitle="Live · tap one to see them on the map"
       action={
         <Pressable accessibilityRole="button" accessibilityLabel="Close the list" hitSlop={8} onPress={onClose} style={styles.closeSmall}>
@@ -542,7 +564,7 @@ function PeoplePanel({
       }
       bare
     >
-      {people.length === 0 ? (
+      {total === 0 ? (
         <PanelRow first>
           <Text variant="label" tone="muted">
             {g.empty}
@@ -589,7 +611,38 @@ function PeoplePanel({
         })
       )}
       <ShowMoreRow rest={page.rest} onPress={page.more} />
+      {page.rest === 0 &&
+        waiting.map((a, i) => (
+          <WaitingRow key={a.guard_id} a={a} person={names.get(a.guard_id)} site={siteNames.get(a.site_id ?? "")} first={i === 0 && people.length === 0} onPress={() => onPerson(a.guard_id)} />
+        ))}
     </Panel>
+  );
+}
+
+/** Someone checked in whose phone has not sent a fix yet: no dot, so a tap opens their page. */
+function WaitingRow({ a, person, site, first, onPress }: { a: OpenDuty; person?: Person; site?: string; first: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress}>
+      {({ pressed }) => (
+        <PanelRow first={first} style={pressed && styles.rowPressed}>
+          <Avatar name={person?.full_name ?? "Guard"} id={person?.id} uri={person?.avatar_url} size={34} />
+          <View style={styles.flex}>
+            <Text variant="label" weight="semibold" numberOfLines={1}>
+              {person?.full_name ?? "Guard"}
+            </Text>
+            {person?.employee_code ? (
+              <Text variant="caption" weight="medium" tone="muted" mono>
+                {person.employee_code}
+              </Text>
+            ) : null}
+            <Text variant="caption" tone="muted" numberOfLines={2}>
+              {[site ?? (a.site_id ? "A site" : "Field duty"), `checked in ${istTime(a.check_in_at)}`].join(" · ")}
+            </Text>
+          </View>
+          <StatusPill tone="stale" label="Waiting for GPS" />
+        </PanelRow>
+      )}
+    </Pressable>
   );
 }
 
@@ -698,6 +751,7 @@ function SiteBody({
   site,
   board,
   here,
+  waiting,
   alerts,
   now,
   onPerson,
@@ -705,6 +759,7 @@ function SiteBody({
   site: Board["sites"][number];
   board: Board;
   here: LivePosition[];
+  waiting: OpenDuty[];
   alerts: Awaited<ReturnType<typeof liveAlerts>>;
   now: number;
   onPerson: (id: string) => void;
@@ -714,7 +769,7 @@ function SiteBody({
   return (
     <>
       <View style={styles.counts}>
-        <Count value={here.length} label="on duty" tone="#059669" />
+        <Count value={here.length + waiting.length} label="on duty" tone="#059669" />
         <Count value={inside} label="inside" tone="#0284c7" />
         <Count value={posted.length} label="posted" tone="#7c3aed" />
         <Count value={alerts.length} label="SOS" tone={color.sos} />
@@ -727,15 +782,18 @@ function SiteBody({
 
       {alerts.length > 0 && <SosPanel alerts={alerts} />}
 
-      <Panel tone="indigo" icon={SatelliteDish} title={`${here.length} on duty here`} bare>
-        {here.length === 0 ? (
+      <Panel tone="indigo" icon={SatelliteDish} title={`${here.length + waiting.length} on duty here`} bare>
+        {here.length + waiting.length === 0 ? (
           <PanelRow first>
             <Text variant="label" tone="muted">
               Nobody is checked in here.
             </Text>
           </PanelRow>
         ) : (
-          here.map((p, i) => <GuardRow key={p.guard_id} p={p} person={board.names.get(p.guard_id)} now={now} first={i === 0} onPress={() => onPerson(p.guard_id)} />)
+          <>
+            {here.map((p, i) => <GuardRow key={p.guard_id} p={p} person={board.names.get(p.guard_id)} now={now} first={i === 0} onPress={() => onPerson(p.guard_id)} />)}
+            {waiting.map((a, i) => <WaitingRow key={a.guard_id} a={a} person={board.names.get(a.guard_id)} site={site.name} first={i === 0 && here.length === 0} onPress={() => onPerson(a.guard_id)} />)}
+          </>
         )}
       </Panel>
 
@@ -758,7 +816,7 @@ function SiteBody({
                     </Text>
                     <Text variant="caption" tone="muted">
                       {g.employee_code}
-                      {here.some((h) => h.guard_id === g.id) ? " · on duty" : ""}
+                      {here.some((h) => h.guard_id === g.id) || waiting.some((w) => w.guard_id === g.id) ? " · on duty" : ""}
                     </Text>
                   </View>
                   <ChevronRight size={16} color={color.mutedForeground} strokeWidth={2} />

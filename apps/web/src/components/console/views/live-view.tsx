@@ -130,6 +130,7 @@ export async function LiveView({ siteId }: { siteId?: string } = {}) {
       const p = one(s.profiles as unknown as Person | null);
       return {
         shiftId: s.id,
+        guardId: s.guard_id,
         name: p?.full_name ?? "A guard",
         code: p?.employee_code ?? "",
         phone: p?.phone ?? null,

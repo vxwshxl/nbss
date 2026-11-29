@@ -103,7 +103,7 @@ export type DutyGuard = {
   } | null;
 };
 
-export type NotArrived = { shiftId: string; name: string; code: string; phone: string | null; siteId: string; siteName: string; startsAt: string };
+export type NotArrived = { shiftId: string; guardId: string; name: string; code: string; phone: string | null; siteId: string; siteName: string; startsAt: string };
 
 type RoleKey = "field_officer" | "supervisor" | "guard" | "housekeeping";
 
@@ -623,7 +623,16 @@ export function LiveTracking({
               </p>
               <ul className="space-y-1.5">
                 {notArrived.filter((n) => atSite(n.siteId)).map((n) => (
-                  <li key={n.shiftId} className="flex items-center gap-2 rounded-xl bg-rose-500/5 px-2.5 py-2 text-sm">
+                  <li key={n.shiftId} className="flex items-center gap-2.5 rounded-xl bg-rose-500/5 px-2.5 py-2 text-sm">
+                    <button
+                      type="button"
+                      onClick={() => openProfile(n.guardId)}
+                      aria-label={`${n.name}: full profile`}
+                      className="press relative grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-rose-500/15 text-xs font-semibold text-rose-700"
+                    >
+                      {initials(n.name)}
+                      <DpImg id={n.guardId} />
+                    </button>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{n.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
