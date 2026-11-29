@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
+import { File } from "expo-file-system";
 import { Image } from "expo-image";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Camera as CameraIcon, RotateCcw, X } from "lucide-react-native";
@@ -44,6 +45,8 @@ const CYCLE_MS = 250;
 const PAUSE_MS = 60;
 /** A still in which the face was right, kept this long for the shutter. */
 const FRESH_MS = 2500;
+/** After the camera says it is ready (or changes size), before the first still. */
+const SETTLE_MS = 700;
 /** Looks in a row without the face before the ring stops being green: no flicker. */
 const LOST = 2;
 
@@ -66,6 +69,26 @@ const HINT: Record<Fit, string> = {
 
 /** The photo to keep: shown from its file, sent as its bytes. */
 type Shot = { uri: string; base64: string };
+
+/** A still that has served its purpose: off the phone, so looking for minutes fills nothing. */
+function drop(uri: string) {
+  try {
+    new File(uri).delete();
+  } catch {
+    // Already gone, or the cache was cleared: nothing to do.
+  }
+}
+
+/** Native image memory, given back now rather than whenever the garbage collector runs. */
+function free(...refs: unknown[]) {
+  for (const ref of refs) {
+    try {
+      (ref as { release?: () => void }).release?.();
+    } catch {
+      // Released already.
+    }
+  }
+}
 /** A still in which the face was right: where it is, and the face as fractions of it. */
 type Good = { uri: string; face: FoundFace; at: number };
 
@@ -129,12 +152,23 @@ export default function ProfilePhotoCamera({
   const camera = useRef<CameraView>(null);
   const [view, setView] = useState({ w: width, h: height });
   const [cameraReady, setCameraReady] = useState(false);
-  const [pictureSize, setPictureSize] = useState<string | undefined>(undefined);
+  // iOS: 1280x720 from the very first frame, so the camera is never reconfigured while
+  // it is taking a still (a still caught mid-reconfiguration can crash the app). Android
+  // chooses from what the phone offers, once, then waits for the camera to settle.
+  const [pictureSize, setPictureSize] = useState<string | undefined>(Platform.OS === "ios" ? "1280x720" : undefined);
+  const [sized, setSized] = useState(Platform.OS !== "android");
+  const sizeAsked = useRef(false);
   const [fit, setFit] = useState<Fit>("none");
   const [busy, setBusy] = useState<"shooting" | "saving" | null>(null);
   const [shot, setShot] = useState<Shot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const good = useRef<Good | null>(null);
+  // The still being taken right now, if any, and the order to stop looking: the camera is
+  // only ever taken away (the photo shown, the screen closed) once no still is in flight.
+  const inflight = useRef<Promise<unknown> | null>(null);
+  const halt = useRef(false);
+  // A new round of looking (after a shot that could not be made).
+  const [round, setRound] = useState(0);
 
   // The circle: centred across, a little above the middle, so the buttons have room.
   const r = Math.min(view.w * 0.37, 165);
@@ -152,6 +186,12 @@ export default function ProfilePhotoCamera({
     return 4 / 3;
   })();
   const box = useMemo<Box>(() => ({ x: 0, y: cy - (view.w * tall) / 2, w: view.w, h: view.w * tall }), [cy, view.w, tall]);
+  // The loop reads the geometry from here rather than restarting when it changes: a
+  // restart while a still was in flight is how two stills could overlap.
+  const geom = useRef({ box, cx, cy, r });
+  useEffect(() => {
+    geom.current = { box, cx, cy, r };
+  }, [box, cx, cy, r]);
 
   // The face finder's cascade is unpacked once; do it while the camera starts.
   useEffect(() => {
@@ -161,16 +201,39 @@ export default function ProfilePhotoCamera({
 
   const onReady = () => {
     setCameraReady(true);
-    if (pictureSize) return;
+    if (Platform.OS !== "android" || sizeAsked.current) return;
+    sizeAsked.current = true;
     void camera.current
       ?.getAvailablePictureSizesAsync()
-      .then((sizes) => setPictureSize(pickSize(sizes)))
-      .catch(() => undefined);
+      .then((sizes) => {
+        const size = pickSize(sizes);
+        setPictureSize(size);
+        // The camera reconfigures for the new size; give it time before the first still.
+        setTimeout(() => setSized(true), size ? SETTLE_MS : 0);
+      })
+      .catch(() => setSized(true));
   };
 
+  /** Stop looking, and wait (a little at most) for a still in flight to finish. */
+  const quiesce = async () => {
+    halt.current = true;
+    await Promise.race([inflight.current ?? Promise.resolve(), new Promise((done) => setTimeout(done, 2000))]);
+  };
+
+  // The kept still is a file in the cache; take it away with the screen.
+  useEffect(
+    () => () => {
+      halt.current = true;
+      if (good.current) drop(good.current.uri);
+    },
+    [],
+  );
+
   // Looking for the face: a quick still, shrunk, searched; again, until the photo is taken.
+  const looking = cameraReady && sized && !shot && !!permission?.granted;
   useEffect(() => {
-    if (!cameraReady || shot || !permission?.granted) return;
+    if (!looking) return;
+    halt.current = false;
     let alive = true;
     let misses = 0;
     let shown = "none" as Fit;
@@ -180,42 +243,77 @@ export default function ProfilePhotoCamera({
         setFit(next);
       }
     };
+    const stopped = () => !alive || halt.current;
     void (async () => {
-      while (alive) {
+      // A previous loop's still, if one is still in flight, finishes first; then the
+      // camera gets a moment after "ready" before it is asked for anything.
+      await (inflight.current ?? Promise.resolve());
+      await new Promise((done) => setTimeout(done, SETTLE_MS));
+      let failures = 0;
+      while (!stopped()) {
         const started = Date.now();
         try {
-          const pic = await camera.current?.takePictureAsync({ quality: 0.7, shutterSound: false });
-          if (!alive || !pic) break;
-          const small = await ImageManipulator.manipulate(pic.uri).resize({ width: PROBE }).renderAsync();
+          const capture = camera.current?.takePictureAsync({ quality: 0.7, shutterSound: false });
+          if (!capture) break;
+          inflight.current = capture.then(
+            () => undefined,
+            () => undefined,
+          );
+          const pic = await capture;
+          inflight.current = null;
+          if (!pic) break;
+          if (stopped()) {
+            drop(pic.uri);
+            break;
+          }
+          const ctx = ImageManipulator.manipulate(pic.uri).resize({ width: PROBE });
+          const small = await ctx.renderAsync();
           const probe = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.7, base64: true });
-          if (!alive || !probe.base64) break;
+          free(ctx, small);
+          drop(probe.uri);
+          if (stopped() || !probe.base64) {
+            drop(pic.uri);
+            break;
+          }
           const { faces } = findFaces(probe.base64, SELFIE);
-          const next = fitOf(faces, box, cx, cy, r);
+          const g = geom.current;
+          const next = fitOf(faces, g.box, g.cx, g.cy, g.r);
           if (next === "ok") {
             misses = 0;
+            // The newest good still is kept for the shutter; the one before it is not needed.
+            if (good.current) drop(good.current.uri);
             good.current = { uri: pic.uri, face: faces.reduce((a, b) => (b.size > a.size ? b : a)), at: Date.now() };
             show("ok");
-          } else if (shown === "ok" && ++misses < LOST) {
-            // One look without it is not enough to take the green away.
           } else {
-            show(next);
+            drop(pic.uri);
+            if (shown === "ok" && ++misses < LOST) {
+              // One look without it is not enough to take the green away.
+            } else {
+              show(next);
+            }
           }
+          failures = 0;
         } catch {
-          // A still that failed (the camera busy, or closing): look again.
+          // A still that failed (the camera busy or still starting): look again, slower.
+          inflight.current = null;
+          failures++;
         }
-        await new Promise((done) => setTimeout(done, Math.max(PAUSE_MS, CYCLE_MS - (Date.now() - started))));
+        const pause = failures ? Math.min(2000, 400 * failures) : Math.max(PAUSE_MS, CYCLE_MS - (Date.now() - started));
+        await new Promise((done) => setTimeout(done, pause));
       }
     })();
     return () => {
       alive = false;
     };
-  }, [cameraReady, shot, permission?.granted, box, cx, cy, r]);
+  }, [looking, round]);
 
   const take = async () => {
     const g = good.current;
     if (!ready || busy || !g || Date.now() - g.at > FRESH_MS) return;
     setBusy("shooting");
     setError(null);
+    // The camera goes away when the photo is shown: never while a still is in flight.
+    await quiesce();
     try {
       // The still in which the face was right, upright, with a square around the face.
       const full = await ImageManipulator.manipulate(g.uri).renderAsync();
@@ -233,16 +331,28 @@ export default function ProfilePhotoCamera({
         .resize({ width: out, height: out })
         .renderAsync();
       const saved = await square.saveAsync({ format: SaveFormat.JPEG, compress: 0.82, base64: true });
+      free(full, square);
       if (!saved.base64) throw new Error("no bytes");
       setShot({ uri: saved.uri, base64: saved.base64 });
     } catch {
       setError("The photo could not be taken. Try again.");
+      // Not taken: look again.
+      good.current = null;
+      setFit("none");
+      setRound((n) => n + 1);
     } finally {
       setBusy(null);
     }
   };
 
+  // Closing waits for a still in flight too, so the camera is never pulled from under it.
+  const close = async () => {
+    await quiesce();
+    onClose();
+  };
+
   const retake = () => {
+    if (good.current) drop(good.current.uri);
     good.current = null;
     setShot(null);
     setError(null);
@@ -298,7 +408,7 @@ export default function ProfilePhotoCamera({
 
       {/* Top: close, and what this is for. */}
       <View style={[styles.top, { paddingTop: insets.top + space[2] }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => void close()} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
           <X size={22} color="#fff" strokeWidth={2.2} />
         </Pressable>
         <Text variant="title" weight="bold" tone="inverse" style={styles.center}>

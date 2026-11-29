@@ -59,7 +59,7 @@ const PhotosContext = createContext<PhotosState>({ photos: {}, token: null });
 const GateContext = createContext<GateState | null>(null);
 
 /** Once the app is open, how long before asking for the photo, so it does not land mid-navigation. */
-const ASK_AFTER_MS = 900;
+const ASK_AFTER_MS = 1500;
 
 export function DpProvider({ children }: { children: React.ReactNode }) {
   const { session, profile, refresh } = useAuth();
