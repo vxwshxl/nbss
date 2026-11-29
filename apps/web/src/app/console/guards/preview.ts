@@ -1,6 +1,6 @@
 "use server";
 
-import { requireRoleSession, type Role } from "@/lib/auth";
+import { requireProfile, requireRoleSession, type Role } from "@/lib/auth";
 import { readBreaks, type Break } from "@/lib/roster";
 import { supabaseServer } from "@/lib/supabase/server";
 import { site as company } from "@/content/site";
@@ -43,8 +43,20 @@ function istDate(d: Date): string {
   return d.toLocaleDateString("en-CA", { timeZone: company.timeZone });
 }
 
+/** The person popup: staff only (a supervisor sees what RLS lets a supervisor see). */
 export async function personPreview(id: string): Promise<PersonPreview | { error: string }> {
   await requireRoleSession("admin", "supervisor");
+  return loadPerson(id);
+}
+
+/** The signed-in person's own card, for My profile: everyone may see themselves. */
+export async function myProfilePreview(): Promise<PersonPreview | { error: string }> {
+  const profile = await requireProfile();
+  return loadPerson(profile.id);
+}
+
+/** What the card shows, read on the viewer's own session so RLS decides. */
+async function loadPerson(id: string): Promise<PersonPreview | { error: string }> {
   const supabase = await supabaseServer();
 
   const { data: p } = await supabase

@@ -20,7 +20,7 @@ import { personPreview, type DayMark, type PersonPreview } from "@/app/console/g
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field, PhoneLink, Stat } from "@/components/console/preview-kit";
 import { StatusPill } from "@/components/ui/status-pill";
-import { DpImg } from "@/components/dp";
+import { DpImg, DpZoom } from "@/components/dp";
 import { initials } from "@/lib/ui/initials";
 import { daysLabel, hoursLabel } from "@/lib/roster";
 import { cn } from "@/lib/utils";
@@ -85,17 +85,24 @@ function DayStrip({ days }: { days: DayMark[] }) {
   );
 }
 
-function Card({ p, children }: { p: PersonPreview; children?: React.ReactNode }) {
+/**
+ * The person card: the popup's body, and My profile's. `links`: the roster and report
+ * links, for staff, who can open those pages.
+ */
+export function PersonCard({ p, children, links = true }: { p: PersonPreview; children?: React.ReactNode; links?: boolean }) {
   return (
     <div>
       <div className="relative overflow-hidden bg-brand-gradient-strong px-6 pt-6 pb-5 text-white">
         <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-white/10" />
         <div aria-hidden className="pointer-events-none absolute -bottom-20 left-1/3 size-40 rounded-full bg-white/5" />
         <div className="relative flex items-center gap-4 pr-8">
-          <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/20 text-xl font-bold ring-2 ring-white/40">
-            {initials(p.name)}
-            <DpImg id={p.id} className="rounded-2xl" />
-          </span>
+          {/* Click the photo to see it big. */}
+          <DpZoom id={p.id} name={p.name} className="shrink-0">
+            <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/20 text-xl font-bold ring-2 ring-white/40">
+              {initials(p.name)}
+              <DpImg id={p.id} className="rounded-2xl" />
+            </span>
+          </DpZoom>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-bold">{p.name}</p>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-white/85">
@@ -160,14 +167,16 @@ function Card({ p, children }: { p: PersonPreview; children?: React.ReactNode })
                   <span className="text-muted-foreground">No standing post. Free for cover shifts.</span>
                 )}
               </span>
-              {p.guard.posting && (
+              {links && p.guard.posting && (
                 <Link href={`/console/roster?guard=${p.id}&hours=1`} className="text-xs font-medium text-primary-ink hover:underline">
                   Edit hours
                 </Link>
               )}
-              <Link href={`/console/roster?guard=${p.id}`} className="text-xs font-medium text-primary-ink hover:underline">
-                {p.guard.posting ? "Move" : "Post"}
-              </Link>
+              {links && (
+                <Link href={`/console/roster?guard=${p.id}`} className="text-xs font-medium text-primary-ink hover:underline">
+                  {p.guard.posting ? "Move" : "Post"}
+                </Link>
+              )}
             </div>
             {p.guard.onDuty && (
               <p className="flex items-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm text-accent-foreground">
@@ -178,9 +187,11 @@ function Card({ p, children }: { p: PersonPreview; children?: React.ReactNode })
             <div>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="label-heading">Last 14 days</p>
-                <Link href={`/console/reports/guard/${p.id}`} className="text-xs font-medium text-primary-ink hover:underline">
-                  Full attendance &amp; Excel
-                </Link>
+                {links && (
+                  <Link href={`/console/reports/guard/${p.id}`} className="text-xs font-medium text-primary-ink hover:underline">
+                    Full attendance &amp; Excel
+                  </Link>
+                )}
               </div>
               <DayStrip days={p.guard.strip} />
               <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
@@ -290,7 +301,7 @@ export function PersonPreviewDialog({
         ) : "error" in data ? (
           <p className="p-10 text-center text-sm text-muted-foreground">{data.error}</p>
         ) : (
-          <Card p={data}>{children?.(data)}</Card>
+          <PersonCard p={data}>{children?.(data)}</PersonCard>
         )}
       </DialogContent>
     </Dialog>

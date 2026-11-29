@@ -2,7 +2,10 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 
+import { X } from "lucide-react";
+
 import { AvatarImage } from "@/components/ui/avatar";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 
@@ -127,4 +130,49 @@ export function DpImg({ id, className }: { id: string | null | undefined; classN
 export function DpAvatarImage({ id, fallbackSrc }: { id: string | null | undefined; fallbackSrc?: string | null }) {
   const src = useDpSrc(id) ?? fallbackSrc ?? undefined;
   return src ? <AvatarImage src={src} alt="" /> : null;
+}
+
+/**
+ * The photo at its own size: Google serves account photos small (96 px) unless the
+ * address asks for more, so a Google address is asked for 800. A live photo is already
+ * the stored one.
+ */
+function large(src: string): string {
+  return src.includes("googleusercontent.com") ? src.replace(/=s\d+(-c)?$/, "=s800-c") : src;
+}
+
+/**
+ * A person's avatar that opens their photo, big, when clicked. Without a photo it is
+ * just the avatar (initials), and nothing opens. Works inside another dialog (the
+ * person popup): the viewer is a dialog of its own, stacked above it.
+ */
+export function DpZoom({ id, name, children, className }: { id: string | null | undefined; name: string; children: React.ReactNode; className?: string }) {
+  const src = useDpSrc(id);
+  const [open, setOpen] = useState(false);
+  if (!src) return <>{children}</>;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label={`${name}: view photo`}
+        className={cn("cursor-zoom-in rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-white/70", className)}
+      >
+        {children}
+      </button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent showCloseButton={false} className="w-auto max-w-[min(92vw,560px)] gap-0 overflow-hidden border-0 bg-black p-0 sm:max-w-[min(92vw,560px)]">
+          <DialogTitle className="sr-only">{name}</DialogTitle>
+          {/* eslint-disable-next-line @next/next/no-img-element -- a private photo already sized; next/image would proxy it again */}
+          <img src={large(src)} alt={name} className="block max-h-[80vh] w-full object-contain" />
+          <div className="flex items-center justify-between gap-3 bg-black px-4 py-3 text-sm font-medium text-white">
+            <span className="truncate">{name}</span>
+            <DialogClose aria-label="Close" className="flex size-8 items-center justify-center rounded-full bg-white/15 hover:bg-white/25">
+              <X className="size-4" />
+            </DialogClose>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
