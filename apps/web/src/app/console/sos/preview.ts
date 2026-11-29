@@ -21,6 +21,18 @@ export type SosResponder = {
   at: string;
 };
 
+export type SosRecipient = {
+  id: string;
+  name: string;
+  code: string | null;
+  /** "Office", "Supervisor", "Field officer", "Guard", "Housekeeper", "Client". */
+  role: string;
+  /** staff | on_duty_guard | client — how the fan-out reached them. */
+  audience: string;
+  /** The site they are on duty at now, if any. */
+  site: string | null;
+};
+
 export type SosDetail = {
   id: string;
   status: Enums["sos_status"];
@@ -39,6 +51,8 @@ export type SosDetail = {
   site: (MapSite & { address: string | null; clientPhone: string | null }) | null;
   responders: SosResponder[];
   notified: { staff: number; guards: number; client: number };
+  /** Everyone the alert went out to, for the list behind the "Alerted" figure. */
+  recipients: SosRecipient[];
   /** Whether the viewer is on the notified list, which is what may acknowledge. */
   canAcknowledge: boolean;
 };
@@ -60,7 +74,7 @@ export async function sosDetail(id: string): Promise<SosDetail | { error: string
       .select("response, distance_m, at, profiles(id, full_name, role, phone)")
       .eq("alert_id", id)
       .order("at"),
-    supabase.from("sos_notifications").select("profile_id, audience").eq("alert_id", id),
+    supabase.from("sos_notifications").select("profile_id, audience, profiles(full_name, employee_code, role, trade)").eq("alert_id", id),
   ]);
 
   if (!a) return { error: "That alert could not be found." };
@@ -90,6 +104,42 @@ export async function sosDetail(id: string): Promise<SosDetail | { error: string
   }
 
   const list = notes ?? [];
+
+  // Where each alerted person is on duty now, to show beside their name.
+  const ids = [...new Set(list.map((n) => n.profile_id).filter(Boolean))] as string[];
+  const siteByGuard = new Map<string, string>();
+  if (ids.length) {
+    const { data: onDuty } = await supabase
+      .from("attendance")
+      .select("guard_id, sites(name)")
+      .in("guard_id", ids)
+      .is("check_out_at", null);
+    for (const r of onDuty ?? []) {
+      const nm = one(r.sites as unknown as { name: string } | null)?.name;
+      if (r.guard_id && nm) siteByGuard.set(r.guard_id as string, nm);
+    }
+  }
+  const roleName = (role: string | null, trade: string | null, audience: string): string => {
+    if (audience === "client") return "Client";
+    if (role === "field_officer") return "Field officer";
+    if (role === "supervisor") return "Supervisor";
+    if (role === "admin" || role === "developer") return "Office";
+    if (trade === "housekeeping") return "Housekeeper";
+    return "Guard";
+  };
+  const recipients: SosRecipient[] = list.flatMap((n) => {
+    const p = one(n.profiles as unknown as { full_name: string; employee_code: string; role: string; trade: string | null } | null);
+    if (!p) return [];
+    return [{
+      id: n.profile_id as string,
+      name: p.full_name,
+      code: p.employee_code ?? null,
+      role: roleName(p.role, p.trade, n.audience),
+      audience: n.audience,
+      site: (n.profile_id && siteByGuard.get(n.profile_id as string)) || null,
+    }];
+  });
+
   return {
     id: a.id,
     status: a.status,
@@ -132,6 +182,7 @@ export async function sosDetail(id: string): Promise<SosDetail | { error: string
       guards: list.filter((n) => n.audience === "on_duty_guard").length,
       client: list.filter((n) => n.audience === "client").length,
     },
+    recipients,
     canAcknowledge: list.some((n) => n.profile_id === session.realProfile.id),
   };
 }

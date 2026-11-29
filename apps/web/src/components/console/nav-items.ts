@@ -27,6 +27,7 @@ import {
   BrushCleaning,
   UserRound,
   UserRoundCog,
+  UserRoundSearch,
   Users,
   type LucideIcon,
   ListChecks,
@@ -134,6 +135,7 @@ export const groups: NavGroup[] = [
     items: [
       { href: "/console/guards", label: "Guards", icon: UserRound, roles: ["admin", "supervisor"] },
       { href: "/console/housekeepers", label: "Housekeepers", icon: BrushCleaning, roles: ["admin", "supervisor"] },
+      { href: "/console/field-officers", label: "Field Officers", icon: UserRoundSearch, roles: ["admin"] },
       { href: "/console/supervisors", label: "Supervisors", icon: UserRoundCog, roles: ["admin", "field_officer"] },
       { href: "/console/devices", label: "Devices", icon: Smartphone, roles: ["admin", "supervisor"] },
       { href: "/console/sos", label: "SOS alerts", icon: Siren, roles: ["admin", "supervisor"] },

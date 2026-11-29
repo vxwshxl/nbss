@@ -112,13 +112,13 @@ export function nearestFence<T extends Fence>(
   return best;
 }
 
-/** "120 m" / "1 km 400 m" — a distance, km and the leftover metres together, as the office reads it. */
+/** "120m" / "1km 400m" — a distance, km and the leftover metres together, no space inside a unit. */
 export function formatDistance(metres: number): string {
   if (!Number.isFinite(metres)) return "-";
   const m = Math.round(metres);
-  if (m < 1000) return `${m} m`;
+  if (m < 1000) return `${m}m`;
   const rem = m % 1000;
-  return rem === 0 ? `${Math.floor(m / 1000)} km` : `${Math.floor(m / 1000)} km ${rem} m`;
+  return rem === 0 ? `${Math.floor(m / 1000)}km` : `${Math.floor(m / 1000)}km ${rem}m`;
 }
 
 /**

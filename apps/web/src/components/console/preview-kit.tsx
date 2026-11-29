@@ -134,20 +134,41 @@ export function Stat({
   label,
   children,
   tone = "text-foreground",
+  onClick,
+  active,
 }: {
   icon: LucideIcon;
   label: string;
   children: React.ReactNode;
   tone?: string;
+  /** When set, the whole tile is a button (e.g. "Alerted" opens who was alerted). */
+  onClick?: () => void;
+  active?: boolean;
 }) {
-  return (
-    <div className="rounded-xl border border-app-line-soft bg-card p-3">
+  const inner = (
+    <>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Icon className="size-3.5" /> {label}
       </p>
       <div className={cn("mt-1 truncate text-lg font-bold tabular-nums", tone)}>{children}</div>
-    </div>
+    </>
   );
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={active}
+        className={cn(
+          "press rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+          active ? "border-primary/50 ring-1 ring-primary/30" : "border-app-line-soft",
+        )}
+      >
+        {inner}
+      </button>
+    );
+  }
+  return <div className="rounded-xl border border-app-line-soft bg-card p-3">{inner}</div>;
 }
 
 export function StatGrid({ children }: { children: React.ReactNode }) {

@@ -119,6 +119,7 @@ export function SosPreviewDialog({ id, onClose }: { id: string | null; onClose: 
   }
 
   const [mapTall, setMapTall] = useState(false);
+  const [showAlerted, setShowAlerted] = useState(false);
   const live = d ? isLive(d.status) : false;
   const where: MapPunch[] =
     d?.lat != null && d.lng != null
@@ -184,7 +185,7 @@ export function SosPreviewDialog({ id, onClose }: { id: string | null; onClose: 
                 <Stat icon={BellRing} label="Raised" tone={live ? "text-rose-700" : "text-foreground"}>
                   {istDateTime(d.raisedAt).split(", ").pop()}
                 </Stat>
-                <Stat icon={Users} label="Alerted">
+                <Stat icon={Users} label="Alerted" onClick={() => setShowAlerted((v) => !v)} active={showAlerted}>
                   {d.notified.staff + d.notified.guards + d.notified.client}
                 </Stat>
                 <Stat icon={Footprints} label="Responding" tone={d.responders.length ? "text-primary-ink" : "text-amber-600"}>
@@ -194,6 +195,30 @@ export function SosPreviewDialog({ id, onClose }: { id: string | null; onClose: 
                   {minutesBetween(d.raisedAt, d.acknowledgedAt)}
                 </Stat>
               </StatGrid>
+
+              {showAlerted && (
+                <Section title={`Alerted · ${d.recipients.length}`}>
+                  {d.recipients.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-app-line-soft px-4 py-5 text-center text-sm text-muted-foreground">
+                      Nobody was alerted.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-app-line-soft rounded-xl border border-app-line-soft">
+                      {d.recipients.map((r) => (
+                        <li key={r.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">{initials(r.name)}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{r.name}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {[r.role, r.code, r.site].filter(Boolean).join(" · ")}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Section>
+              )}
 
               {d.site && (
                 <Section title="Where">

@@ -51,6 +51,7 @@ export function LiveMap({
   height = "100%",
   className,
   search = false,
+  people = [],
 }: {
   sites: LiveSite[];
   guards: LiveMarker[];
@@ -68,10 +69,19 @@ export function LiveMap({
   className?: string;
   /** A place search at the top centre of the map. */
   search?: boolean;
+  /** People the search box offers too (by name or code); picking one selects them. */
+  people?: { id: string; name: string; sub?: string; lat: number; lng: number }[];
 }) {
   const host = useRef<HTMLDivElement>(null);
   const { maps, map, error } = useGoogleMap(host, { zoom: 12, gestureHandling: "greedy", fullscreenControl: false });
-  const local = useMemo(() => sites.map((s) => ({ id: s.id, label: s.name, lat: s.lat, lng: s.lng })), [sites]);
+  // People first (the usual reason to search a live map), then sites.
+  const local = useMemo(
+    () => [
+      ...people.map((p) => ({ id: `person:${p.id}`, label: p.name, sub: p.sub, lat: p.lat, lng: p.lng })),
+      ...sites.map((s) => ({ id: `site:${s.id}`, label: s.name, sub: "Site", lat: s.lat, lng: s.lng })),
+    ],
+    [sites, people],
+  );
   const markers = useRef(new Map<string, HtmlMarker>());
   const accuracy = useRef(new Map<string, google.maps.Circle>());
   const framedFor = useRef<string | null>(null);
@@ -266,7 +276,22 @@ export function LiveMap({
     <MapFrame hostRef={host} ready={!!map} error={error} height={height} className={className}>
       {search && (
         <div className={SEARCH_SPOT}>
-          <MapSearch maps={maps} map={map} local={local} placeholder="Search a place or site" />
+          <MapSearch
+            maps={maps}
+            map={map}
+            local={local}
+            placeholder="Search a person, place or site"
+            onLocal={(item) => {
+              if (item.id.startsWith("person:")) {
+                select.current(item.id.slice(7));
+                map?.panTo({ lat: item.lat, lng: item.lng });
+                map?.setZoom(17);
+              } else {
+                map?.panTo({ lat: item.lat, lng: item.lng });
+                map?.setZoom(17);
+              }
+            }}
+          />
         </div>
       )}
     </MapFrame>

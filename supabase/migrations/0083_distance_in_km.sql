@@ -2,7 +2,7 @@
 -- Distances in a check-in / check-out refusal read in km past 1000 m.
 --
 -- punch_in and punch_out told a guard "You are 147848 m from ...". Anything under
--- a kilometre still reads in metres; a kilometre or more reads "147 km 848 m", as the
+-- a kilometre still reads in metres; a kilometre or more reads "147km 848m", as the
 -- app and the console already format every other distance (formatDistance / km()).
 -- Only the distance-from-site figure changes; the site's boundary radius (always a
 -- small number) and the ± accuracy stay in metres.
@@ -11,12 +11,12 @@
 create or replace function fmt_metres(m double precision) returns text
 language sql immutable
 as $$
-  -- km and the leftover metres together: 147848 -> '147 km 848 m', 850 -> '850 m'.
+  -- km and the leftover metres together: 147848 -> '147km 848m', 850 -> '850m'.
   select case
     when m is null then '?'
-    when round(m) < 1000 then round(m)::text || ' m'
-    when (round(m)::bigint % 1000) = 0 then (round(m)::bigint / 1000)::text || ' km'
-    else (round(m)::bigint / 1000)::text || ' km ' || (round(m)::bigint % 1000)::text || ' m'
+    when round(m) < 1000 then round(m)::text || 'm'
+    when (round(m)::bigint % 1000) = 0 then (round(m)::bigint / 1000)::text || 'km'
+    else (round(m)::bigint / 1000)::text || 'km ' || (round(m)::bigint % 1000)::text || 'm'
   end
 $$;
 
@@ -62,7 +62,7 @@ begin
   -- were is recorded, and they are tracked live until they check out.
   if v_role = 'field_officer' then
     if p_accuracy_m > 150 then
-      raise exception 'Your position is only accurate to ±% m. Step into the open and wait a moment for a fix of ±150 m or better.',
+      raise exception 'Your position is only accurate to ±%m. Step into the open and wait a moment for a fix of ±150m or better.',
         round(p_accuracy_m) using errcode = 'P0001';
     end if;
     v_flag := device_flag_for(v_me, p_device_id);
@@ -129,7 +129,7 @@ begin
   end if;
 
   if p_accuracy_m > v_site.max_accuracy_m then
-    raise exception 'Your position is only accurate to ±% m, and % needs ±% m or better. Step into the open and wait a moment for a stronger fix.',
+    raise exception 'Your position is only accurate to ±%m, and % needs ±%m or better. Step into the open and wait a moment for a stronger fix.',
       round(p_accuracy_m), v_site.name, v_site.max_accuracy_m using errcode = 'P0001';
   end if;
 
@@ -140,7 +140,7 @@ begin
     values (v_me, 'check_in_refused', 'sites', p_site_id::text,
             jsonb_build_object('distance_m', round(v_fence.distance_m),
                                'accuracy_m', round(p_accuracy_m)), p_ip);
-    raise exception 'You are % from %, outside its % m boundary. Check in once you are at the gate.',
+    raise exception 'You are % from %, outside its %m boundary. Check in once you are at the gate.',
       fmt_metres(v_fence.distance_m), v_site.name, v_site.geofence_radius_m using errcode = 'P0001';
   end if;
 
@@ -315,7 +315,7 @@ begin
   -- who has left without checking out is checked out at the end of the shift instead
   -- (auto_check_out), or by a supervisor.
   if p_accuracy_m is null or p_accuracy_m > v_site.max_accuracy_m then
-    raise exception 'Your position is only accurate to ±% m, and % needs ±% m or better. Step into the open and wait a moment for a stronger fix.',
+    raise exception 'Your position is only accurate to ±%m, and % needs ±%m or better. Step into the open and wait a moment for a stronger fix.',
       round(coalesce(p_accuracy_m, 9999)), v_site.name, v_site.max_accuracy_m using errcode = 'P0001';
   end if;
 

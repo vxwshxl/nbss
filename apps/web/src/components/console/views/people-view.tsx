@@ -5,12 +5,13 @@ import { PageHeader } from "@/components/console/page-header";
 import { requireRoleSession } from "@/lib/auth";
 import { supabaseServer } from "@/lib/supabase/server";
 
-export type PeopleKind = "guard" | "housekeeping" | "supervisor";
+export type PeopleKind = "guard" | "housekeeping" | "supervisor" | "field_officer";
 
 const TITLE: Record<PeopleKind, string> = {
   guard: "Guards",
   housekeeping: "Housekeepers",
   supervisor: "Supervisors",
+  field_officer: "Field Officers",
 };
 
 /**
@@ -22,7 +23,7 @@ const TITLE: Record<PeopleKind, string> = {
 export async function PeopleView({ kind }: { kind: PeopleKind }) {
   // The supervisors are the field officer's to manage; a supervisor sees the guards and
   // housekeepers of their own site (Postgres filters the rows, 0077), not each other.
-  const session = kind === "supervisor" ? await requireRoleSession("admin", "field_officer") : await requireRoleSession("admin", "supervisor");
+  const session = kind === "supervisor" || kind === "field_officer" ? await requireRoleSession("admin", "field_officer") : await requireRoleSession("admin", "supervisor");
   const supabase = await supabaseServer();
 
   let q = supabase
@@ -30,6 +31,7 @@ export async function PeopleView({ kind }: { kind: PeopleKind }) {
     .select("id, employee_code, full_name, role, trade, sos_enabled, phone, email, active, joined_at, created_at, last_seen_at")
     .order("employee_code");
   if (kind === "supervisor") q = q.eq("role", "supervisor");
+  else if (kind === "field_officer") q = q.eq("role", "field_officer");
   else if (kind === "housekeeping") q = q.eq("role", "guard").eq("trade", "housekeeping");
   else q = q.eq("role", "guard").neq("trade", "housekeeping");
   const { data } = await q;

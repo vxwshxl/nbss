@@ -305,9 +305,9 @@ export function LiveTracking({
     return c;
   }, [rows]);
 
-  // Role chips are shown only for roles actually on duty, so a company with no field
-  // officers never sees the chip; the status chips always show.
-  const roleChips = ROLE_FILTERS.filter((f) => (counts[f.key] ?? 0) > 0);
+  // All four role chips always show (0 when nobody of that role is on duty), so the
+  // office always knows a field officer or supervisor could be filtered for.
+  const roleChips = ROLE_FILTERS;
 
   const shown = rows
     .filter((r) =>
@@ -481,6 +481,9 @@ export function LiveTracking({
           focus={focus}
           className="h-full"
           search
+          people={rows.flatMap((r) =>
+            r.p ? [{ id: r.g.guardId, name: r.g.name, sub: [r.g.code, r.g.siteName].filter(Boolean).join(" · "), lat: r.p.lat, lng: r.p.lng }] : [],
+          )}
         />
         {/* Stacked down the left, clear of Map / Satellite and the full-screen button on the right. */}
         <div className="pointer-events-none absolute top-3 left-3 flex max-w-[calc(100%-4.5rem)] flex-col items-start gap-2 sm:max-w-[calc(100%-15rem)]">
@@ -890,7 +893,7 @@ function Permissions({ device: d, now }: { device: NonNullable<DutyGuard["device
 }
 
 function order(s: GuardState): number {
-  return { sos: 0, outside: 1, offline: 2, stale: 3, waiting: 4, inside: 5 }[s];
+  return { sos: 0, outside: 1, inside: 2, offline: 3, stale: 4, waiting: 5 }[s];
 }
 
 function BatteryChip({ level, charging }: { level: number | null; charging: boolean | null }) {

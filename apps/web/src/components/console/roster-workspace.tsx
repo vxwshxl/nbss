@@ -308,7 +308,7 @@ export function RosterWorkspace({
             </Button>
             <Button onClick={() => newPosting()}>
               <UserRoundPlus data-icon="inline-start" />
-              Post a guard
+              Post
             </Button>
           </>
         )}

@@ -292,7 +292,19 @@ export function RouteHistory({
 
   const q = query.trim().toLowerCase();
   const byRole = roleFilter === "all" ? shifts : shifts.filter((s) => roleKey(s.role, s.trade) === roleFilter);
-  const listed = q ? byRole.filter((s) => matchesSearch(q, s)) : byRole;
+  // Default order: open shifts first, worst state on top (SOS, then outside, inside, no
+  // signal), then the closed shifts by most recent. A search keeps the same order.
+  const stateRank: Record<string, number> = { sos: 0, outside: 1, inside: 2, stale: 3, offline: 4, waiting: 5 };
+  const listed = (q ? byRole.filter((s) => matchesSearch(q, s)) : byRole).slice().sort((a, b) => {
+    const ao = a.checkOutAt ? 1 : 0;
+    const bo = b.checkOutAt ? 1 : 0;
+    if (ao !== bo) return ao - bo;
+    if (!a.checkOutAt && !b.checkOutAt) {
+      const d = (stateRank[guardState(position(a), false, now)] ?? 9) - (stateRank[guardState(position(b), false, now)] ?? 9);
+      if (d !== 0) return d;
+    }
+    return new Date(b.checkInAt).getTime() - new Date(a.checkInAt).getTime();
+  });
   // A role chip shows only when someone of that role has a route in view.
   const roleCounts = shifts.reduce<Record<string, number>>((m, s) => ((m[roleKey(s.role, s.trade)] = (m[roleKey(s.role, s.trade)] ?? 0) + 1), m), {});
   const at = points[head];
@@ -330,14 +342,12 @@ export function RouteHistory({
             <Search className="size-4 text-muted-foreground" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${shifts.length} shifts by guard or site`} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
           </label>
-          {ROLE_FILTERS.some((f) => (roleCounts[f.role] ?? 0) > 0) && (
-            <div className="col-span-2 flex flex-wrap gap-1.5">
-              <RoleChip active={roleFilter === "all"} onClick={() => setRoleFilter("all")} label="All" count={shifts.length} />
-              {ROLE_FILTERS.filter((f) => (roleCounts[f.role] ?? 0) > 0).map((f) => (
-                <RoleChip key={f.role} active={roleFilter === f.role} onClick={() => setRoleFilter(f.role)} label={f.label} count={roleCounts[f.role] ?? 0} />
-              ))}
-            </div>
-          )}
+          <div className="col-span-2 flex flex-wrap gap-1.5">
+            <RoleChip active={roleFilter === "all"} onClick={() => setRoleFilter("all")} label="All" count={shifts.length} />
+            {ROLE_FILTERS.map((f) => (
+              <RoleChip key={f.role} active={roleFilter === f.role} onClick={() => setRoleFilter(f.role)} label={f.label} count={roleCounts[f.role] ?? 0} />
+            ))}
+          </div>
         </div>
         <ul className="min-h-0 flex-1 divide-y divide-app-line-soft overflow-y-auto">
           {listed.length === 0 && (

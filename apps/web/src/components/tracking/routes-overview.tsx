@@ -25,13 +25,19 @@ export type OverviewShift = { attendanceId: string; guardName: string; siteId: s
 export function RoutesOverview({ shifts, onPick, className }: { shifts: OverviewShift[]; onPick: (attendanceId: string) => void; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const { maps, map, error } = useGoogleMap(host, { zoom: 14, gestureHandling: "greedy", fullscreenControl: false });
-  // Each site on the map once, for the search box to offer first.
-  const local = useMemo(() => {
-    const seen = new Map<string, { id: string; label: string; lat: number; lng: number }>();
-    for (const s of shifts) if (s.siteId && s.site && !seen.has(s.siteId)) seen.set(s.siteId, { id: s.siteId, label: s.site.name, lat: s.site.lat, lng: s.site.lng });
-    return [...seen.values()];
-  }, [shifts]);
   const [trails, setTrails] = useState<Record<string, TrailPoint[]>>({});
+  // The search box offers the guards first (where their route ends, else their site),
+  // then each site once.
+  const local = useMemo(() => {
+    const people = shifts.map((s) => {
+      const t = trails[s.attendanceId];
+      const last = t && t.length ? t[t.length - 1]! : s.site ? { lat: s.site.lat, lng: s.site.lng } : null;
+      return { id: `person:${s.attendanceId}`, label: s.guardName, sub: s.site?.name, lat: last?.lat ?? 0, lng: last?.lng ?? 0 };
+    });
+    const seen = new Map<string, { id: string; label: string; sub?: string; lat: number; lng: number }>();
+    for (const s of shifts) if (s.siteId && s.site && !seen.has(s.siteId)) seen.set(s.siteId, { id: `site:${s.siteId}`, label: s.site.name, sub: "Site", lat: s.site.lat, lng: s.site.lng });
+    return [...people, ...seen.values()];
+  }, [shifts, trails]);
   const pick = useRef(onPick);
   useEffect(() => {
     pick.current = onPick;
@@ -125,7 +131,24 @@ export function RoutesOverview({ shifts, onPick, className }: { shifts: Overview
   return (
     <MapFrame hostRef={host} ready={!!map} error={error} height="100%" className={className} fullscreen>
       <div className={SEARCH_SPOT}>
-        <MapSearch maps={maps} map={map} local={local} placeholder="Search a place or site" />
+        <MapSearch
+          maps={maps}
+          map={map}
+          local={local}
+          placeholder="Search a person, place or site"
+          onLocal={(item) => {
+            if (item.id.startsWith("person:")) {
+              pick.current(item.id.slice(7));
+              if (item.lat || item.lng) {
+                map?.panTo({ lat: item.lat, lng: item.lng });
+                map?.setZoom(16);
+              }
+            } else {
+              map?.panTo({ lat: item.lat, lng: item.lng });
+              map?.setZoom(16);
+            }
+          }}
+        />
       </div>
     </MapFrame>
   );
