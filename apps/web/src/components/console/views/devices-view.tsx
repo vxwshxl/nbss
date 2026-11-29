@@ -72,6 +72,7 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
       id: d.id,
       guardName: p?.full_name ?? "A guard",
       guardCode: p?.employee_code ?? "",
+      profileId: d.profile_id,
       role: p ? roleChoice(p.role as Role, p.trade) : "guard",
       phone: [d.brand, d.model].filter(Boolean).join(" ") || "Unknown phone",
       system: [d.platform === "ios" ? "iPhone" : d.platform === "android" ? "Android" : d.platform === "web" ? "Browser" : d.platform, d.os_version].filter(Boolean).join(" "),
@@ -90,15 +91,15 @@ export async function DevicesView({ siteId }: { siteId?: string } = {}) {
         .filter((x) => x.device_id === d.device_id)
         .map((x) => {
           const q = one(x.profiles as unknown as Person | null);
-          return { name: q?.full_name ?? "Someone", code: q?.employee_code ?? "", status: x.status, firstSeenAt: x.first_seen_at, lastSeenAt: x.last_seen_at, self: x.id === d.id };
+          return { id: x.profile_id, name: q?.full_name ?? "Someone", code: q?.employee_code ?? "", status: x.status, firstSeenAt: x.first_seen_at, lastSeenAt: x.last_seen_at, self: x.id === d.id };
         })
         .sort((a, b) => Number(b.self) - Number(a.self) || a.firstSeenAt.localeCompare(b.firstSeenAt)),
       checkIns: Object.values(
         (usedBy ?? [])
           .filter((a) => a.device_id === d.device_id)
-          .reduce<Record<string, { name: string; code: string; count: number; lastAt: string }>>((acc, a) => {
+          .reduce<Record<string, { id: string; name: string; code: string; count: number; lastAt: string }>>((acc, a) => {
             const q = one(a.profiles as unknown as { full_name: string; employee_code: string } | null);
-            const cur = acc[a.guard_id] ?? { name: q?.full_name ?? "Someone", code: q?.employee_code ?? "", count: 0, lastAt: a.check_in_at ?? "" };
+            const cur = acc[a.guard_id] ?? { id: a.guard_id, name: q?.full_name ?? "Someone", code: q?.employee_code ?? "", count: 0, lastAt: a.check_in_at ?? "" };
             cur.count += 1;
             acc[a.guard_id] = cur;
             return acc;

@@ -21,6 +21,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { StatusPill } from "@/components/ui/status-pill";
 import { cn } from "@/lib/utils";
+import { DpImg } from "@/components/dp";
+import { PersonPreviewDialog } from "@/components/console/person-preview";
 import { ROLE_CHOICE_LABEL, type RoleChoice } from "@nbss/shared/identity";
 import { appLabel } from "@/lib/tracking";
 
@@ -28,6 +30,8 @@ export type DeviceRow = {
   id: string;
   guardName: string;
   guardCode: string;
+  /** The phone's owner (this row's account). */
+  profileId: string;
   /** Guard, housekeeper, supervisor, field officer, office or client. */
   role: RoleChoice;
   phone: string;
@@ -45,9 +49,9 @@ export type DeviceRow = {
   /** Other guards who have signed in on this same phone. */
   sharedWith: string[];
   /** Everyone registered on this phone (same device id), this row's guard first. */
-  people: { name: string; code: string; status: string; firstSeenAt: string; lastSeenAt: string; self: boolean }[];
+  people: { id: string; name: string; code: string; status: string; firstSeenAt: string; lastSeenAt: string; self: boolean }[];
   /** Who checked in from this phone in the last 30 days. */
-  checkIns: { name: string; code: string; count: number; lastAt: string }[];
+  checkIns: { id: string; name: string; code: string; count: number; lastAt: string }[];
 };
 
 export type FlaggedPunch = {
@@ -88,6 +92,8 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
   const [pending, start] = useTransition();
   const [openId, setOpenId] = useState<string | null>(null);
   const [tab, setTab] = useState<RoleChoice | "all">("all");
+  // A person's profile, opened from the phone popup (over it).
+  const [personId, setPersonId] = useState<string | null>(null);
   const open = devices.find((d) => d.id === openId) ?? null;
   const shown = tab === "all" ? devices : devices.filter((d) => d.role === tab);
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, done: string) =>
@@ -318,7 +324,9 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
             <PreviewBody>
               <StatGrid>
                 <Stat icon={ShieldCheck} label="Registered to" tone="text-primary-ink">
-                  {open.guardName}
+                  <button type="button" onClick={() => setPersonId(open.profileId)} className="text-left hover:underline">
+                    {open.guardName}
+                  </button>
                 </Stat>
                 <Stat icon={MapPin} label="Location" tone={open.permission === "always" ? "text-emerald-700" : "text-amber-700"}>
                   {open.permission === "always" ? "All the time" : open.permission === "foreground" ? "While open" : open.permission ? "Off" : "-"}
@@ -337,9 +345,14 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
                 </p>
                 <ul className="divide-y divide-app-line-soft rounded-xl border border-app-line-soft">
                   {open.people.map((p) => (
-                    <li key={`${p.code}-${p.firstSeenAt}`} className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
-                      <span className={cn("grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold", p.self ? "bg-primary/15 text-primary-ink" : "bg-amber-100 text-amber-800")}>
+                    <li
+                      key={`${p.code}-${p.firstSeenAt}`}
+                      onClick={() => setPersonId(p.id)}
+                      className="flex cursor-pointer flex-wrap items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-muted/60"
+                    >
+                      <span className={cn("relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full text-xs font-semibold", p.self ? "bg-primary/15 text-primary-ink" : "bg-amber-100 text-amber-800")}>
                         {p.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}
+                        <DpImg id={p.id} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-medium">
@@ -361,8 +374,11 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
                 ) : (
                   <ul className="divide-y divide-app-line-soft rounded-xl border border-app-line-soft">
                     {open.checkIns.map((c) => (
-                      <li key={c.code} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
-                        <Users className="size-4 shrink-0 text-muted-foreground" />
+                      <li key={c.code} onClick={() => setPersonId(c.id)} className="flex cursor-pointer items-center gap-3 px-3.5 py-2.5 text-sm transition-colors hover:bg-muted/60">
+                        <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-muted-foreground">
+                          <Users className="size-3.5" />
+                          <DpImg id={c.id} />
+                        </span>
                         <span className="min-w-0 flex-1">
                           <span className="font-medium">{c.name}</span> <span className="font-mono text-xs text-muted-foreground">{c.code}</span>
                         </span>
@@ -390,6 +406,9 @@ export function DevicesWorkspace({ devices, flagged }: { devices: DeviceRow[]; f
           </>
         )}
       </PreviewDialog>
+
+      {/* A person from the phone popup: their profile, over it. */}
+      <PersonPreviewDialog personId={personId} onClose={() => setPersonId(null)} />
     </div>
   );
 }
