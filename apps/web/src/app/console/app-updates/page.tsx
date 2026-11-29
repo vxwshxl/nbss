@@ -1,3 +1,4 @@
+import { isTestApp, parseAppVersion } from "@nbss/shared/app-version";
 import type { Metadata } from "next";
 import { Smartphone } from "lucide-react";
 
@@ -16,10 +17,8 @@ export const dynamic = "force-dynamic";
  * "1.0.0". Expo Go and the simulators are developers' test apps, not guards' phones.
  */
 function parse(appVersion: string | null): { version: string | null; build: number | null; test: boolean } {
-  const v = (appVersion ?? "").trim();
-  const m = /^(.*?)\s*\((\d+)\)\s*$/.exec(v);
-  const build = m ? Number(m[2]) : null;
-  return { version: (m ? m[1] : v) || null, build, test: v === "sim" || (build != null && build > 100_000) };
+  const { version, build } = parseAppVersion(appVersion);
+  return { version, build, test: isTestApp(appVersion) };
 }
 
 /** The request's clock, read once. */

@@ -1,3 +1,4 @@
+import { appVersionLabel } from "@nbss/shared/app-version";
 import { STALE_AFTER_MS, OFFLINE_AFTER_MS } from "@nbss/shared/location";
 import type { LivePosition } from "@nbss/shared/realtime";
 
@@ -91,6 +92,5 @@ export function istClockSeconds(ms: number): string {
  * read "build 23 or older".
  */
 export function appLabel(appVersion: string): string {
-  const m = /^(.*?)\s*\((\d+)\)\s*$/.exec(appVersion.trim());
-  return m ? `app ${m[1]} · build ${m[2]}` : `app ${appVersion.trim()} · build 23 or older`;
+  return appVersionLabel(appVersion);
 }

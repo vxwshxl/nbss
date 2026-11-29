@@ -17,6 +17,7 @@ import { Linking, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COMPANY, istTime, tel, clock12 } from "@nbss/shared/company";
+import { appVersionLabel } from "@nbss/shared/app-version";
 import { roleLabel, type Role } from "@nbss/shared/identity";
 import { formatDistance, toRing } from "@nbss/shared/geo";
 import { freshness } from "@nbss/shared/location";
@@ -514,11 +515,8 @@ export function PersonPage({ id }: { id: string }) {
  * What the phone has allowed the app, as the website's guard card lists it. Read at
  * the app's last launch or return to the front; `ok` null is "not reported".
  */
-/** "1.0.0 (27)" → "app 1.0.0 · build 27"; builds before 24 sent only the version. */
-function appLabel(v: string): string {
-  const m = /^(.*?)\s*\((\d+)\)\s*$/.exec(v.trim());
-  return m ? `app ${m[1]} · build ${m[2]}` : `app ${v.trim()} · build 23 or older`;
-}
+/** "1.0.0 (27)" → "app 1.0.0 · build 27", "1.4.0 (Expo Go)" → "app 1.4.0 · Expo Go (testing)". */
+const appLabel = appVersionLabel;
 
 function permissionRows(d: NonNullable<Detail["device"]>): { label: string; value: string; ok: boolean | null }[] {
   const older = "Update the app to see";

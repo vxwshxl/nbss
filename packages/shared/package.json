@@ -15,11 +15,12 @@
     "./company": "./src/company.ts",
     "./shifts": "./src/shifts.ts",
     "./trail": "./src/trail.ts",
-    "./paging": "./src/paging.ts"
+    "./paging": "./src/paging.ts",
+    "./app-version": "./src/app-version.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "echo \"(no lint config — typecheck covers this package)\"",
+    "lint": "echo \"(no lint config \u2014 typecheck covers this package)\"",
     "clean": "rm -rf tsconfig.tsbuildinfo"
   },
   "devDependencies": {

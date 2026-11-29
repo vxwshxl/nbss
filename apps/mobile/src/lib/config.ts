@@ -1,6 +1,7 @@
 import { isRunningInExpoGo } from "expo";
 import * as Application from "expo-application";
 import Constants from "expo-constants";
+import { Platform } from "react-native";
 
 /**
  * The two values the app cannot work without, read back out of the manifest that
@@ -71,7 +72,11 @@ export const APP_BUILD: number | null = (() => {
  * console can count phones by build, and used as the marker on a position so a
  * trail can name its source.
  */
-export const APP_VERSION = `${Constants.expoConfig?.version ?? "0.0.0"}${APP_BUILD ? ` (${APP_BUILD})` : ""}`;
+export const APP_VERSION = `${Constants.expoConfig?.version ?? "0.0.0"} (${
+  // Expo Go and the browser preview have no build of this app: they say what they are,
+  // so the console shows a test app, not "build 23 or older" (@nbss/shared/app-version).
+  APP_BUILD ?? (isRunningInExpoGo() ? "Expo Go" : Platform.OS === "web" ? "web" : "dev")
+})`;
 
 /** Just the version name, e.g. "1.3.0", for the footer under a screen. From app.config, so it is never hardcoded. */
 export const APP_VERSION_NAME = Constants.expoConfig?.version ?? "0.0.0";
