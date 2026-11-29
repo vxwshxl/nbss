@@ -33,7 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   slug: "nbss-operations",
   owner: "vxwshxl",
   scheme: "nbss",
-  version: "1.5.2",
+  version: "1.5.3",
   orientation: "portrait",
   icon: "./assets/images/icon.png",
   userInterfaceStyle: "light",
@@ -164,14 +164,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // Android SDK levels are left to Expo: SDK 58's libraries need compileSdk 37,
         // and a pin here (36, from the MapLibre days) is what broke the first build.
         android: {
-          // No R8 in release. It renamed WorkManager's Room database (androidx.work.impl.
-          // WorkDatabase, which Room finds by name at run time), and every release APK
-          // closed within a second of opening: "Unable to get provider
-          // androidx.startup.InitializationProvider … Failed to create an instance of class
-          // androidx.work.impl.WorkDatabase". A larger APK is the price of nothing being
-          // renamed. The rules below keep Room's classes whole if shrinking is ever turned
-          // back on.
-          enableMinifyInReleaseBuilds: false,
+          // R8 on (Play flags apps under 25% obfuscated; deadline Feb 2027). Builds 8–11
+          // had it on and closed within a second: R8 renamed WorkManager's Room database
+          // (androidx.work.impl.WorkDatabase, which Room finds by name at run time:
+          // "Failed to create an instance of class androidx.work.impl.WorkDatabase"). The
+          // rules below keep WorkManager and every Room database whole. Resources are not
+          // shrunk: notification icons and sounds are looked up by name.
+          enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: false,
           // Phones only: the two ARM builds. x86 is for emulators, and leaving it out
           // takes tens of megabytes off an APK that guards download over WhatsApp onto
@@ -179,10 +178,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           // armeabi-v7a stays for Android Go phones that run 32-bit only.
           buildArchs: ["arm64-v8a", "armeabi-v7a"],
           extraProguardRules: [
-            "-keep class androidx.work.impl.WorkDatabase { *; }",
-            "-keep class androidx.work.impl.WorkDatabase_Impl { *; }",
-            "-keep class * extends androidx.room.RoomDatabase { <init>(); }",
-            "-keepnames class * extends androidx.room.RoomDatabase",
+            // WorkManager (background location uploads) and Room, which find classes by name.
+            "-keep class androidx.work.** { *; }",
+            "-keep class androidx.room.** { *; }",
+            "-keep class * extends androidx.room.RoomDatabase { *; }",
+            "-keep class **_Impl { *; }",
+            "-keep class androidx.startup.** { *; }",
+            // The map and SVG views are small and reached by name; React Native, Expo and
+            // the rest ship their own keep rules, and keeping them whole would leave most of
+            // the app unobfuscated, which is what Play measures.
+            "-keep class com.rnmaps.** { *; }",
+            "-keep class com.horcrux.svg.** { *; }",
           ].join("\n"),
         },
         ios: {
