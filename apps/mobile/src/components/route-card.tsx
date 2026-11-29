@@ -63,10 +63,59 @@ export function RouteCard({
   title: string;
 }) {
   const route = useRoute(attendanceId, open);
-  const [moment, setMoment] = useState<{ id: string; i: number } | null>(null);
+  const [moment, setMoment] = useState<number | null>(null);
+  const [recenter, setRecenter] = useState(0);
+  const picked = moment != null ? route.events[moment] : undefined;
+  const at = picked ? route.points[picked.index] : route.points.at(-1);
+  const fences = useMemo(() => (site ? [{ id: site.id, name: site.name, ring: fenceRing(site), tone: MAP_COLOR.inside, quiet: true }] : []), [site]);
+  const path = useMemo(() => ({ points: route.points, upTo: picked?.index ?? null }), [route.points, picked?.index]);
+  const dot = at
+    ? [{ id: "guard", lat: at.lat, lng: at.lng, tone: at.inside === false ? MAP_COLOR.outside : MAP_COLOR.me, label: name, initials: initialsOf(name), sub: picked ? istTime(new Date(picked.at).toISOString()) : undefined, frame: false }]
+    : [];
+  return (
+    <Panel tone="sky" icon={Navigation2} title={title} subtitle={route.ready ? `${route.points.length} points` : "Loading the route…"} bare>
+      <View style={styles.map}>
+        <MapCanvas fences={fences} people={dot} path={path} frameKey={`${attendanceId}:${recenter}`} />
+        {/* Over the map, a tap to frame the whole route again if it was dragged away. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Recenter the route"
+          hitSlop={8}
+          onPress={() => setRecenter((n) => n + 1)}
+          style={({ pressed }) => [styles.recenter, pressed && styles.recenterPressed]}
+        >
+          <LocateFixed size={18} color={color.primary} strokeWidth={2.2} />
+        </Pressable>
+      </View>
+      <RouteDetails route={route} moment={moment} onMoment={setMoment} />
+    </Panel>
+  );
+}
+
+/**
+ * The route's map and its headline numbers, as one panel: the part worth pinning while
+ * the timeline scrolls under it. `moment` (an event index) moves the dot to that point.
+ */
+export function RouteMapPanel({
+  attendanceId,
+  route,
+  name,
+  site,
+  title,
+  moment,
+  onMoment,
+}: {
+  attendanceId: string;
+  route: RouteData;
+  name: string;
+  site: MapSite | null;
+  title: string;
+  moment: number | null;
+  onMoment: (i: number | null) => void;
+}) {
   // Bumped by the recenter button to frame the whole route again after the map was dragged.
   const [recenter, setRecenter] = useState(0);
-  const picked = moment?.id === attendanceId ? route.events[moment.i] : undefined;
+  const picked = moment != null ? route.events[moment] : undefined;
   const at = picked ? route.points[picked.index] : route.points.at(-1);
 
   const fences = useMemo(() => (site ? [{ id: site.id, name: site.name, ring: fenceRing(site), tone: MAP_COLOR.inside, quiet: true }] : []), [site]);
@@ -79,7 +128,7 @@ export function RouteCard({
     <Panel tone="sky" icon={Navigation2} title={title} subtitle={route.ready ? `${route.points.length} points` : "Loading the route…"} bare>
       <View style={styles.map}>
         <MapCanvas fences={fences} people={dot} path={path} frameKey={`${attendanceId}:${recenter}`} />
-        {/* Below the map, a tap to frame the whole route again if it was dragged away. */}
+        {/* Over the map, a tap to frame the whole route again if it was dragged away. */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Recenter the route"
@@ -90,8 +139,84 @@ export function RouteCard({
           <LocateFixed size={18} color={color.primary} strokeWidth={2.2} />
         </Pressable>
       </View>
-      <RouteDetails route={route} moment={moment?.id === attendanceId ? moment.i : null} onMoment={(i) => setMoment(i == null ? null : { id: attendanceId, i })} />
+      <RouteMomentBanner route={route} moment={moment} onMoment={onMoment} />
+      <RouteStats route={route} />
     </Panel>
+  );
+}
+
+/** The "viewing an earlier moment · Back to now" strip, shown when a timeline point is picked. */
+export function RouteMomentBanner({ route, moment, onMoment }: { route: RouteData; moment: number | null; onMoment: (i: number | null) => void }) {
+  const picked = moment != null ? route.events[moment] : undefined;
+  if (!picked) return null;
+  return (
+    <Pressable accessibilityRole="button" onPress={() => onMoment(null)} style={styles.moment}>
+      <History size={14} color="#fff" strokeWidth={2.2} />
+      <Text variant="caption" weight="semibold" tone="inverse" style={styles.flex} numberOfLines={1}>
+        {istTime(new Date(picked.at).toISOString())} · {picked.text}
+      </Text>
+      <View style={styles.now}>
+        <Text variant="caption" weight="bold">
+          Back to now
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** The headline figures: Walked, Outside, Stops, No signal. */
+export function RouteStats({ route }: { route: RouteData }) {
+  const { stats } = route;
+  return (
+    <PanelRow first>
+      <Fact label="Walked" value={km(stats?.distanceM ?? 0)} />
+      <Fact label="Outside" value={duration(stats?.outsideMinutes ?? 0)} warn={(stats?.outsideMinutes ?? 0) >= 1} />
+      <Fact label="Stops" value={String(stats?.stops.length ?? 0)} />
+      <Fact label="No signal" value={String(stats?.gaps.length ?? 0)} warn={(stats?.gaps.length ?? 0) > 0} />
+    </PanelRow>
+  );
+}
+
+/** The timeline of events (the scrolling part). `moment` is the picked event's index. */
+export function RouteTimeline({ route, moment, onMoment }: { route: RouteData; moment: number | null; onMoment: (i: number | null) => void }) {
+  const { points, events, ready } = route;
+  const picked = moment != null ? events[moment] : undefined;
+  if (points.length <= 1 && ready) {
+    return (
+      <PanelRow>
+        <Text variant="caption" tone="muted">
+          No path yet beyond the check-in point.
+        </Text>
+      </PanelRow>
+    );
+  }
+  return (
+    <>
+      {events.map((e, i) => {
+        const active = picked === e;
+        const Icon = ICON[e.kind];
+        return (
+          <Pressable
+            key={`${e.kind}-${e.at}-${i}`}
+            accessibilityRole="button"
+            onPress={() => onMoment(active ? null : i)}
+            style={({ pressed }) => [styles.event, active && styles.eventActive, pressed && styles.pressed]}
+          >
+            <View style={[styles.icon, { backgroundColor: TONE[e.kind] }]}>
+              <Icon size={13} color="#fff" strokeWidth={2.2} />
+            </View>
+            <View style={styles.flex}>
+              <Text variant="label" weight="medium">
+                {e.text}
+              </Text>
+              <Text variant="caption" tone="muted">
+                {istTime(new Date(e.at).toISOString())}
+              </Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </>
   );
 }
 
@@ -100,63 +225,11 @@ export function RouteCard({
  * already draws the path (the Live map). `moment` is the picked event's index.
  */
 export function RouteDetails({ route, moment, onMoment }: { route: RouteData; moment: number | null; onMoment: (i: number | null) => void }) {
-  const { points, stats, events, ready } = route;
-  const picked = moment != null ? events[moment] : undefined;
   return (
     <>
-      {picked && (
-        <Pressable accessibilityRole="button" onPress={() => onMoment(null)} style={styles.moment}>
-          <History size={14} color="#fff" strokeWidth={2.2} />
-          <Text variant="caption" weight="semibold" tone="inverse" style={styles.flex} numberOfLines={1}>
-            {istTime(new Date(picked.at).toISOString())} · {picked.text}
-          </Text>
-          <View style={styles.now}>
-            <Text variant="caption" weight="bold">
-              Back to now
-            </Text>
-          </View>
-        </Pressable>
-      )}
-
-      <PanelRow first>
-        <Fact label="Walked" value={km(stats?.distanceM ?? 0)} />
-        <Fact label="Outside" value={duration(stats?.outsideMinutes ?? 0)} warn={(stats?.outsideMinutes ?? 0) >= 1} />
-        <Fact label="Stops" value={String(stats?.stops.length ?? 0)} />
-        <Fact label="No signal" value={String(stats?.gaps.length ?? 0)} warn={(stats?.gaps.length ?? 0) > 0} />
-      </PanelRow>
-
-      {points.length <= 1 && ready ? (
-        <PanelRow>
-          <Text variant="caption" tone="muted">
-            No path yet beyond the check-in point.
-          </Text>
-        </PanelRow>
-      ) : (
-        events.map((e, i) => {
-          const active = picked === e;
-          const Icon = ICON[e.kind];
-          return (
-            <Pressable
-              key={`${e.kind}-${e.at}-${i}`}
-              accessibilityRole="button"
-              onPress={() => onMoment(active ? null : i)}
-              style={({ pressed }) => [styles.event, active && styles.eventActive, pressed && styles.pressed]}
-            >
-              <View style={[styles.icon, { backgroundColor: TONE[e.kind] }]}>
-                <Icon size={13} color="#fff" strokeWidth={2.2} />
-              </View>
-              <View style={styles.flex}>
-                <Text variant="label" weight="medium">
-                  {e.text}
-                </Text>
-                <Text variant="caption" tone="muted">
-                  {istTime(new Date(e.at).toISOString())}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })
-      )}
+      <RouteMomentBanner route={route} moment={moment} onMoment={onMoment} />
+      <RouteStats route={route} />
+      <RouteTimeline route={route} moment={moment} onMoment={onMoment} />
     </>
   );
 }

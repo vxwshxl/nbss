@@ -30,8 +30,15 @@ export function Screen({
   refreshControl,
   style,
   contentStyle,
+  stickyHeaderIndices,
   ...rest
 }: ViewProps & {
+  /**
+   * Pin children at these indices to the top as they scroll under (React Native's
+   * stickyHeaderIndices). When set, `children` must be a flat array and the frame
+   * padding moves onto the scroll content so the sticky items reach the top edge.
+   */
+  stickyHeaderIndices?: number[];
   scroll?: boolean;
   padded?: boolean;
   /**
@@ -78,7 +85,9 @@ export function Screen({
       <ScrollView
         ref={scrollRef}
         style={styles.fill}
-        contentContainerStyle={[styles.scrollContent, keyboardRoom ? { paddingBottom: keyboardRoom } : null]}
+        // When sticky, the frame padding and the content gap move onto the scroll content,
+        // so each child (a sticky one included) reaches the top edge directly.
+        contentContainerStyle={[styles.scrollContent, stickyHeaderIndices ? [frame, contentStyle] : null, keyboardRoom ? { paddingBottom: keyboardRoom } : null]}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         // iOS insets the scroll view by the keyboard natively; Android gets the same room from `keyboardRoom`.
@@ -87,9 +96,10 @@ export function Screen({
         scrollEventThrottle={32}
         showsVerticalScrollIndicator={false}
         refreshControl={refreshControl}
+        stickyHeaderIndices={stickyHeaderIndices}
         {...rest}
       >
-        <View style={[frame, contentStyle]}>{children}</View>
+        {stickyHeaderIndices ? children : <View style={[frame, contentStyle]}>{children}</View>}
       </ScrollView>
     </AppBackground>
   );
