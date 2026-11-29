@@ -1,5 +1,7 @@
 "use server";
 
+import { appVersionLabel } from "@nbss/shared/app-version";
+
 import { requireProfile, requireRoleSession, type Role } from "@/lib/auth";
 import { readBreaks, type Break } from "@/lib/roster";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -25,6 +27,8 @@ export type PersonPreview = {
   active: boolean;
   joined: string | null;
   lastSeen: string | null;
+  /** Their phone and the app on it, as it last reported in; null when no phone ever did. */
+  device: { label: string; app: string | null } | null;
   guard?: {
     posting: { site: string; starts: string; ends: string; days: number[]; breaks: Break[] } | null;
     onDuty: { site: string; since: string } | null;
@@ -67,6 +71,15 @@ async function loadPerson(id: string): Promise<PersonPreview | { error: string }
 
   if (!p) return { error: "That person could not be found." };
 
+  // The phone they used most recently, and the app version and build it runs.
+  const { data: phone } = await supabase
+    .from("guard_devices")
+    .select("brand, model, app_version")
+    .eq("profile_id", id)
+    .order("last_seen_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const base: PersonPreview = {
     id: p.id,
     name: p.full_name,
@@ -78,6 +91,13 @@ async function loadPerson(id: string): Promise<PersonPreview | { error: string }
     active: p.active,
     joined: p.joined_at ?? p.created_at,
     lastSeen: p.last_seen_at,
+    device: phone
+      ? {
+          label: [phone.brand, phone.model].filter(Boolean).join(" ") || "Unknown phone",
+          // "1.5.0 · build 51"
+          app: phone.app_version ? appVersionLabel(phone.app_version).replace(/^app /, "") : null,
+        }
+      : null,
   };
 
   if (p.role === "guard") {

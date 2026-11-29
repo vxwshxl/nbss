@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import {
+  AppWindow,
   Building2,
   CalendarRange,
   CalendarCheck,
@@ -11,6 +12,7 @@ import {
   Mail,
   MapPin,
   Phone,
+  Smartphone,
   Timer,
   TriangleAlert,
   X,
@@ -235,6 +237,8 @@ export function PersonCard({ p, children, links = true }: { p: PersonPreview; ch
           <Field icon={Phone} label="Phone" value={<PhoneLink phone={p.phone} />} />
           <Field icon={CalendarCheck} label="Joined" value={when(p.joined)} />
           <Field icon={Clock} label="Last seen" value={ago(p.lastSeen)} />
+          {p.device && <Field icon={Smartphone} label="Handset" value={p.device.label} />}
+          {p.device && <Field icon={AppWindow} label="App version" value={p.device.app ?? "Not reported"} />}
         </dl>
 
         {children}

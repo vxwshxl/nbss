@@ -1,3 +1,4 @@
+import { appVersionLabel } from "@nbss/shared/app-version";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ExternalLink, IdCard, Smartphone, UserRound } from "lucide-react";
@@ -60,7 +61,7 @@ export default async function ProfilePage() {
         <Panel tone="sky" title="Your phone" icon={Smartphone}>
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <Fact label="Phone" value={[device.brand, device.model].filter(Boolean).join(" ") || "Unknown phone"} />
-            <Fact label="App" value={device.app_version ? `NBSS ${device.app_version}` : "-"} />
+            <Fact label="App" value={device.app_version ? appVersionLabel(device.app_version).replace(/^app /, "") : "-"} />
             <Fact label="Approval" value={device.status === "approved" ? "Approved" : device.status === "pending" ? "Waiting for approval" : "Blocked"} />
             <Fact
               label="Location"

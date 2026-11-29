@@ -135,6 +135,9 @@ function dateOnly(iso: string | null): string {
   });
 }
 
+/** The account actions in the person popup: equal cards, icon over label. */
+const ACTION_CARD = "h-full min-h-16 w-full flex-col gap-1.5 rounded-xl py-3 text-[13px] font-semibold whitespace-normal";
+
 /**
  * A secret the operator has one chance to write down.
  *
@@ -605,88 +608,68 @@ export function GuardsWorkspace({
                 </form>
               ) : null}
 
-              {detail.id !== selfId && (
-                <div className="flex flex-col gap-2 sm:max-w-xs">
-                  <Label htmlFor="change-role">Role</Label>
-                  <Select
-                    value={choiceOf(p)}
-                    onValueChange={(v) => runRole(detail, v as RoleChoice)}
-                    disabled={pending}
-                  >
-                    <SelectTrigger id="change-role" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ROLES.filter((r) => isDeveloper || r.value !== "developer").map((r) => (
-                        <SelectItem key={r.value} value={r.value} description={r.note}>
-                          {r.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-
-              {detail.id !== selfId && (
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3 sm:max-w-xs">
-                  <div>
-                    <Label htmlFor="person-sos">SOS button</Label>
-                    <p className="text-xs text-muted-foreground">{detail.sos_enabled ? "On: they can raise an SOS." : "Off: no SOS from their app."}</p>
+              {/* Role and SOS on the left, the four actions as equal cards on the right
+                  (stacked under them on a phone). */}
+              <div className={cn("grid gap-4", detail.id !== selfId && "sm:grid-cols-2")}>
+                {detail.id !== selfId && (
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="change-role">Role</Label>
+                      <Select value={choiceOf(p)} onValueChange={(v) => runRole(detail, v as RoleChoice)} disabled={pending}>
+                        <SelectTrigger id="change-role" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ROLES.filter((r) => isDeveloper || r.value !== "developer").map((r) => (
+                            <SelectItem key={r.value} value={r.value} description={r.note}>
+                              {r.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 rounded-xl border border-border px-4 py-3">
+                      <div>
+                        <Label htmlFor="person-sos">SOS button</Label>
+                        <p className="text-xs text-muted-foreground">{detail.sos_enabled ? "On: they can raise an SOS." : "Off: no SOS from their app."}</p>
+                      </div>
+                      <Switch id="person-sos" checked={detail.sos_enabled} disabled={pending} onCheckedChange={(on) => runSos(detail, on)} aria-label="SOS button" />
+                    </div>
                   </div>
-                  <Switch id="person-sos" checked={detail.sos_enabled} disabled={pending} onCheckedChange={(on) => runSos(detail, on)} aria-label="SOS button" />
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {!editing && (
-                  <Button variant="outline" size="sm" disabled={pending} onClick={() => setEditing(true)}>
-                    <Pencil data-icon="inline-start" />
-                    Edit details
-                  </Button>
                 )}
-                {isDeveloper && (
+
+                <div className="grid auto-rows-fr grid-cols-2 gap-2">
+                  {!editing && (
+                    <Button variant="outline" className={ACTION_CARD} disabled={pending} onClick={() => setEditing(true)}>
+                      <Pencil className="size-5" />
+                      Edit details
+                    </Button>
+                  )}
+                  {isDeveloper && (
+                    <Button variant="outline" className={ACTION_CARD} disabled={pending || detail.id === selfId || !detail.active} onClick={() => runViewAs(detail)}>
+                      <Eye className="size-5" />
+                      View as
+                    </Button>
+                  )}
+                  <Button
+                    variant={detail.active ? "destructive" : "default"}
+                    className={ACTION_CARD}
+                    disabled={pending || detail.id === selfId}
+                    onClick={() => (detail.active ? setConfirm({ kind: "deactivate", row: detail }) : runActive(detail, true))}
+                  >
+                    {detail.active ? <PowerOff className="size-5" /> : <Power className="size-5" />}
+                    {detail.active ? "Deactivate" : "Reactivate"}
+                  </Button>
                   <Button
                     variant="outline"
-                    size="sm"
-                    disabled={pending || detail.id === selfId || !detail.active}
-                    onClick={() => runViewAs(detail)}
+                    className={cn(ACTION_CARD, "border-destructive/30 bg-destructive/5 text-destructive hover:bg-destructive/10 hover:text-destructive")}
+                    disabled={pending || detail.id === selfId}
+                    onClick={() => askDelete(detail)}
                   >
-                    <Eye data-icon="inline-start" />
-                    View as
+                    <Trash2 className="size-5" />
+                    Delete
                   </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant={detail.active ? "destructive" : "default"}
-                  disabled={pending || detail.id === selfId}
-                  onClick={() =>
-                    detail.active
-                      ? setConfirm({ kind: "deactivate", row: detail })
-                      : runActive(detail, true)
-                  }
-                >
-                  {detail.active ? (
-                    <>
-                      <PowerOff data-icon="inline-start" />
-                      Deactivate
-                    </>
-                  ) : (
-                    <>
-                      <Power data-icon="inline-start" />
-                      Reactivate
-                    </>
-                  )}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                  disabled={pending || detail.id === selfId}
-                  onClick={() => askDelete(detail)}
-                >
-                  <Trash2 data-icon="inline-start" />
-                  Delete
-                </Button>
+                </div>
               </div>
             </div>
           ) : null

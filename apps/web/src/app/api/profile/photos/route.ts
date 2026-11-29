@@ -33,8 +33,8 @@ export async function GET() {
     const { data, error } = await db
       .from("profiles")
       .select("id, photo_key, avatar_url")
+      // Deactivated people too: their photo still shows on their card and in old records.
       .or("photo_key.not.is.null,avatar_url.not.is.null")
-      .eq("active", true)
       .order("id")
       .range(from, from + 999);
     if (error) return NextResponse.json({ ok: false, error: "Could not read photos." }, { status: 502 });
