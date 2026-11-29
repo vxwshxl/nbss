@@ -177,6 +177,18 @@ export function StaffToday() {
 
   const open = (d: Duty) => d.guardId && router.push({ pathname: "/person/[id]", params: { id: d.guardId } });
 
+  // The order of the cards and the lists depends on the day. Today leads with who is on
+  // duty; a past day leads with who completed and who was missed; tomorrow leads with
+  // who is due to start.
+  const cardOrder: ("on" | "late" | "coming" | "done")[] =
+    day === "0" ? ["on", "late", "coming", "done"] : day === "-1" ? ["done", "late", "coming", "on"] : ["coming", "late", "on", "done"];
+  const groupOrder: ("on" | "late" | "coming" | "missed" | "completed")[] =
+    day === "0"
+      ? ["on", "late", "coming", "missed", "completed"]
+      : day === "-1"
+        ? ["completed", "missed", "late", "on", "coming"]
+        : ["coming", "late", "on", "missed", "completed"];
+
   return (
     <Screen topInset={false} bottomInset={false} contentStyle={styles.body} refreshControl={<RefreshControl refreshing={refreshing} tintColor={color.primary} onRefresh={() => void refresh()} />}>
       <PageHeader eyebrow="Shift management" title={day === "0" ? "Today" : day === "-1" ? "Yesterday" : "Tomorrow"} />
@@ -203,18 +215,23 @@ export function StaffToday() {
         />
       )}
       <CardGrid columns={2}>
-        <StatCard label="Not arrived" value={String(late.length)} hint="Late, not checked in" icon={UserRoundX} tone={late.length ? "rose" : "slate"} onPress={() => toggle("late")} selected={only === "late"} />
-        <StatCard label="On duty" value={String(on.length)} hint="Checked in now" icon={CircleCheckBig} tone="emerald" onPress={() => toggle("on")} selected={only === "on"} />
-        <StatCard label="Starting later" value={String(coming.length)} hint="Duty not started yet" icon={CalendarClock} tone="sky" onPress={() => toggle("coming")} selected={only === "coming"} />
-        <StatCard
-          label="Completed"
-          value={String(completed.length)}
-          hint={missed.length ? `${missed.length} missed (never came)` : "Came and checked out"}
-          icon={Clock3}
-          tone={missed.length ? "amber" : "violet"}
-          onPress={() => toggle("done")}
-          selected={only === "done"}
-        />
+        {cardOrder.map((k) => {
+          if (k === "on") return <StatCard key="on" label="On duty" value={String(on.length)} hint="Checked in now" icon={CircleCheckBig} tone="emerald" onPress={() => toggle("on")} selected={only === "on"} />;
+          if (k === "late") return <StatCard key="late" label="Not arrived" value={String(late.length)} hint="Late, not checked in" icon={UserRoundX} tone={late.length ? "rose" : "slate"} onPress={() => toggle("late")} selected={only === "late"} />;
+          if (k === "coming") return <StatCard key="coming" label="Starting later" value={String(coming.length)} hint="Duty not started yet" icon={CalendarClock} tone="sky" onPress={() => toggle("coming")} selected={only === "coming"} />;
+          return (
+            <StatCard
+              key="done"
+              label="Completed"
+              value={String(completed.length)}
+              hint={missed.length ? `${missed.length} missed (never came)` : "Came and checked out"}
+              icon={Clock3}
+              tone={missed.length ? "amber" : "violet"}
+              onPress={() => toggle("done")}
+              selected={only === "done"}
+            />
+          );
+        })}
       </CardGrid>
       {!data && (
         <Text variant="label" tone="muted" style={styles.centred}>
@@ -236,27 +253,39 @@ export function StaffToday() {
           Nobody here right now.
         </Text>
       )}
-      <Group show={shows("late")} title="Not arrived" hint="Their duty has started; they have not checked in" tone="rose" rows={late} onPress={open} note={(d) => `Due ${istTime(d.starts_at)} · ${mins(now - new Date(d.starts_at).getTime())} late`} />
-      <Group
-        show={shows("on")}
-        title="On duty now"
-        hint="Checked in and working"
-        tone="emerald"
-        rows={on}
-        onPress={open}
-        note={(d) => `In ${istTime(d.inAt!)} · ${mins(now - new Date(d.inAt!).getTime())}${d.offRoster ? " · not rostered" : ` · ends ${istTime(d.ends_at)}`}`}
-      />
-      <Group show={shows("coming")} title="Starting later" hint="Duty begins later" tone="sky" rows={coming} onPress={open} note={(d) => `${istTime(d.starts_at)} - ${istTime(d.ends_at)}`} />
-      <Group show={shows("done")} title="Missed" hint="The duty ended and they never checked in" tone="amber" rows={missed} onPress={open} note={(d) => `Was due ${istTime(d.starts_at)} - ${istTime(d.ends_at)}`} />
-      <Group
-        show={shows("done")}
-        title="Completed"
-        hint="Came, worked and checked out"
-        tone="slate"
-        rows={completed}
-        onPress={open}
-        note={(d) => `${istTime(d.inAt!)} - ${d.outAt ? istTime(d.outAt) : "?"}${d.inAt && d.outAt ? ` · ${mins(new Date(d.outAt).getTime() - new Date(d.inAt).getTime())}` : ""}`}
-      />
+      {groupOrder.map((k) => {
+        if (k === "on")
+          return (
+            <Group
+              key="on"
+              show={shows("on")}
+              title="On duty now"
+              hint="Checked in and working"
+              tone="emerald"
+              rows={on}
+              onPress={open}
+              note={(d) => `In ${istTime(d.inAt!)} · ${mins(now - new Date(d.inAt!).getTime())}${d.offRoster ? " · not rostered" : ` · ends ${istTime(d.ends_at)}`}`}
+            />
+          );
+        if (k === "late")
+          return <Group key="late" show={shows("late")} title="Not arrived" hint="Their duty has started; they have not checked in" tone="rose" rows={late} onPress={open} note={(d) => `Due ${istTime(d.starts_at)} · ${mins(now - new Date(d.starts_at).getTime())} late`} />;
+        if (k === "coming")
+          return <Group key="coming" show={shows("coming")} title="Starting later" hint="Duty begins later" tone="sky" rows={coming} onPress={open} note={(d) => `${istTime(d.starts_at)} - ${istTime(d.ends_at)}`} />;
+        if (k === "missed")
+          return <Group key="missed" show={shows("done")} title="Missed" hint="The duty ended and they never checked in" tone="amber" rows={missed} onPress={open} note={(d) => `Was due ${istTime(d.starts_at)} - ${istTime(d.ends_at)}`} />;
+        return (
+          <Group
+            key="completed"
+            show={shows("done")}
+            title="Completed"
+            hint="Came, worked and checked out"
+            tone="slate"
+            rows={completed}
+            onPress={open}
+            note={(d) => `${istTime(d.inAt!)} - ${d.outAt ? istTime(d.outAt) : "?"}${d.inAt && d.outAt ? ` · ${mins(new Date(d.outAt).getTime() - new Date(d.inAt).getTime())}` : ""}`}
+          />
+        );
+      })}
     </Screen>
   );
 }
