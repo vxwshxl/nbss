@@ -90,7 +90,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   // actor's employee code but no id: those people are found by their code instead.
   const codes = [...new Set(raw.filter((r) => !personId(r) && r.actor_code).map((r) => r.actor_code!))];
   const places = [...new Set([...raw.map(siteId).filter((x): x is string => !!x), ...inside])];
-  const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / 200) }, (_, i) => xs.slice(i * 200, i * 200 + 200));
+  // 50 ids a request: each id is 36 characters of the URL, and 200 of them made a URL
+  // the gateway refused, which left a busy day's log with no names at all.
+  const CHUNK = 50;
+  const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, i * CHUNK + CHUNK));
   const [who, byCode, where] = await Promise.all([
     Promise.all(chunks(people).map((ids) => supabase.from("profiles").select("id, full_name, phone, employee_code").in("id", ids))).then((rs) => rs.flatMap((x) => x.data ?? [])),
     Promise.all(chunks(codes).map((cs) => supabase.from("profiles").select("id, full_name, phone, employee_code").in("employee_code", cs))).then((rs) => rs.flatMap((x) => x.data ?? [])),
