@@ -38,6 +38,12 @@ const ROLE_INFO: Record<RoleChoice, { summary: string; can: string[]; tone: stri
     tone: "from-sky-50 to-cyan-50 border-sky-200",
     chip: "bg-sky-600",
   },
+  guard_reliever: {
+    summary: "Covers guards across sites, through the app. Checks in from anywhere and is tracked until checking out; sees every site, and a site's people only while standing inside it.",
+    can: ["Check in and out from anywhere", "See every site on the map", "See who is on duty at a site while inside it", "Raise and answer SOS", "See their own duties, route and attendance"],
+    tone: "from-teal-50 to-emerald-50 border-teal-200",
+    chip: "bg-teal-600",
+  },
   guard: {
     summary: "Works the posts, through the app: check in and out, SOS, own duties and hours.",
     can: ["Check in and out at their site", "Raise and answer SOS", "See their own duties, route and attendance", "Ask for cover"],
@@ -104,7 +110,7 @@ export default async function RolesPage() {
               </ul>
               <div className="mt-4 rounded-xl bg-white/70 p-3">
                 <p className="text-[11px] font-semibold text-muted-foreground uppercase">Pages on the website</p>
-                {r === "guard" || r === "housekeeping" || r === "client" ? (
+                {r === "guard" || r === "guard_reliever" || r === "housekeeping" || r === "client" ? (
                   <p className="mt-1 text-xs text-muted-foreground">Mostly the phone app. On the website: {pages.flatMap((g) => g.pages).join(", ")}.</p>
                 ) : (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">

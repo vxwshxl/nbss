@@ -42,17 +42,20 @@ type Board = {
   open: OpenDuty[];
   /** Guards posted to each site (the standing posting), by site id. */
   posted: Map<string, string[]>;
+  /** A guard reliever: the sites they are standing in now (0088). Empty for anyone else. */
+  relief: string[];
 };
 
 const SITE_COLUMNS = "id, name, client_name, district, address, lat, lng, geofence_radius_m, max_accuracy_m, shift_start, shift_end, polygon";
 
 async function loadBoard(): Promise<Board> {
-  const [sites, people, posts, open] = await Promise.all([
+  const [sites, people, posts, open, relief] = await Promise.all([
     supabase.from("sites").select(SITE_COLUMNS).eq("active", true).order("name"),
     // Field staff of every kind: supervisors and field officers check in too (0082).
-    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, phone, avatar_url").in("role", ["guard", "supervisor", "field_officer"]).eq("active", true)),
+    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, phone, avatar_url").in("role", ["guard", "guard_reliever", "supervisor", "field_officer"]).eq("active", true)),
     fetchAll(supabase.from("site_postings").select("site_id, guard_id").eq("active", true)),
     fetchAll(supabase.from("attendance").select("guard_id, site_id, check_in_at").is("check_out_at", null)),
+    supabase.rpc("relief_site_ids"),
   ]);
   const posted = new Map<string, string[]>();
   for (const p of posts.data ?? []) posted.set(p.site_id, [...(posted.get(p.site_id) ?? []), p.guard_id]);
@@ -61,6 +64,7 @@ async function loadBoard(): Promise<Board> {
     names: new Map(((people.data ?? []) as Person[]).map((p) => [p.id, p])),
     open: (open.data ?? []) as OpenDuty[],
     posted,
+    relief: (relief.data ?? []) as string[],
   };
 }
 
@@ -150,7 +154,18 @@ export default function LiveRoute() {
   // The office hears every site on live-map; a supervisor may not open it (0077) and
   // listens on their own sites' channels, which carry the same batch for that site.
   const { role } = useAuth();
-  const topics = (role && seesAllSites(role) ? [LIVE_MAP_CHANNEL] : (board?.sites ?? []).map((s) => siteChannel(s.id))).join(",");
+  const reliever = role === "guard_reliever";
+  // A guard reliever sees every site but only hears the one they are standing in (0088).
+  const topics = (
+    role && seesAllSites(role) ? [LIVE_MAP_CHANNEL] : reliever ? (board?.relief ?? []).map(siteChannel) : (board?.sites ?? []).map((s) => siteChannel(s.id))
+  ).join(",");
+  // A reliever's view changes as they walk in and out of a site, not with any table:
+  // look again every 15 seconds while the map is open.
+  useEffect(() => {
+    if (!reliever) return;
+    const t = setInterval(() => void Promise.all([reloadBoard(), reloadPositions()]), 15_000);
+    return () => clearInterval(t);
+  }, [reliever, reloadBoard, reloadPositions]);
   useEffect(() => {
     const channels = topics
       .split(",")
@@ -386,8 +401,9 @@ export default function LiveRoute() {
           />
         ) : (
           <>
-            {/* A supervisor's or field officer's own check-in, as on Today; nothing for the office. */}
+            {/* A supervisor's, field officer's or guard reliever's own check-in, as on Today; nothing for the office. */}
             <MyDutyCard />
+            {reliever && board && <ReliefNote inside={board.relief.map((id) => siteNames.get(id) ?? "a site")} />}
             {/* Location and alerts, so this phone can raise and hear an SOS: only while something is missing. */}
             <PermissionsPanel onlyIfMissing />
             {alerts.length > 0 && <SosPanel alerts={alerts} />}
@@ -855,6 +871,22 @@ function GuardRow({ p, person, site, now, first, onPress }: { p: LivePosition; p
         </PanelRow>
       )}
     </Pressable>
+  );
+}
+
+/**
+ * A guard reliever's view of who they can see (0088): every site is on the map, but
+ * the people at one only while the reliever is standing inside it.
+ */
+function ReliefNote({ inside }: { inside: string[] }) {
+  return (
+    <Panel tone={inside.length ? "emerald" : "slate"} icon={Users} title={inside.length ? `Inside ${inside.join(", ")}` : "Not inside a site"}>
+      <Text variant="label" tone="muted">
+        {inside.length
+          ? "You can see who is on duty here. They disappear from your map once you leave the site."
+          : "Walk into a site to see who is on duty there. Every site shows on the map."}
+      </Text>
+    </Panel>
   );
 }
 

@@ -46,6 +46,9 @@ function targetFor(p: Push, role: Role): Href | null {
     if (p.type === "check_in" || p.type === "check_out" || p.type === "resume_tracking") return "/(guard)/duty";
     return null;
   }
+  if (role === "guard_reliever") {
+    return ["check_in", "check_out", "resume_tracking"].includes(p.type) ? "/(staff)/live" : null;
+  }
   if (staff) {
     if (["silent_guard", "device", "check_in", "check_out"].includes(p.type)) return "/(staff)/live";
     if (p.type === "duty" || p.type === "replacement") return "/(staff)/today";

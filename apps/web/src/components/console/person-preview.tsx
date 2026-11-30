@@ -33,6 +33,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: "Administrator",
   field_officer: "Field Officer",
   supervisor: "Supervisor",
+  guard_reliever: "Guard Reliever",
   guard: "Guard",
   client: "Client",
 };

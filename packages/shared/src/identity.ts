@@ -14,16 +14,17 @@
  * half (session reading, account creation) stays where it can reach Postgres.
  */
 
-export type Role = "developer" | "admin" | "field_officer" | "supervisor" | "guard" | "client";
+export type Role = "developer" | "admin" | "field_officer" | "supervisor" | "guard_reliever" | "guard" | "client";
 
 /** Highest authority first. Mirrors the `user_role` enum's order in Postgres. */
-export const ROLES: readonly Role[] = ["developer", "admin", "field_officer", "supervisor", "guard", "client"];
+export const ROLES: readonly Role[] = ["developer", "admin", "field_officer", "supervisor", "guard_reliever", "guard", "client"];
 
 export const ROLE_LABEL: Record<Role, string> = {
   developer: "Developer",
   admin: "Administrator",
   field_officer: "Field Officer",
   supervisor: "Supervisor",
+  guard_reliever: "Guard Reliever",
   guard: "Guard",
   client: "Client",
 };
@@ -38,7 +39,7 @@ export type Trade = "security" | "housekeeping";
 /** The roles a person picks from: the six, with Housekeeper beside Guard. */
 export type RoleChoice = Role | "housekeeping";
 
-export const ROLE_CHOICES: readonly RoleChoice[] = ["developer", "admin", "field_officer", "supervisor", "guard", "housekeeping", "client"];
+export const ROLE_CHOICES: readonly RoleChoice[] = ["developer", "admin", "field_officer", "supervisor", "guard_reliever", "guard", "housekeeping", "client"];
 
 export const ROLE_CHOICE_LABEL: Record<RoleChoice, string> = { ...ROLE_LABEL, housekeeping: "Housekeeper" };
 
@@ -76,6 +77,32 @@ export function isStaff(role: Role): boolean {
  */
 export function seesAllSites(role: Role): boolean {
   return role === "developer" || role === "admin" || role === "field_officer";
+}
+
+/**
+ * Checks in from anywhere, with no site, and is tracked until checking out (0082, 0088):
+ * the field officer and the guard reliever. A guard checks in at their site; a
+ * supervisor at a site they supervise.
+ */
+export function checksInAnywhere(role: Role): boolean {
+  return role === "field_officer" || role === "guard_reliever";
+}
+
+/**
+ * Checks in and out from the app's staff screens rather than the guard's Duty screen:
+ * supervisors, field officers and guard relievers.
+ */
+export function checksInAsStaff(role: Role): boolean {
+  return role === "supervisor" || checksInAnywhere(role);
+}
+
+/**
+ * Uses the app's staff screens (the live map): the office side, and the guard
+ * reliever, who is not on the console but sees every site on the map, and the people
+ * at a site while standing inside it (0088).
+ */
+export function usesStaffApp(role: Role): boolean {
+  return isStaff(role) || role === "guard_reliever";
 }
 
 /** Administrators and developers. A developer can do everything an admin can. */

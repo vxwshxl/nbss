@@ -157,6 +157,9 @@ export function homeFor(role: Role): string {
       return "/console";
     case "guard":
       return "/console/duty";
+    case "guard_reliever":
+      // Works from the app; on the website, their own attendance.
+      return "/console/attendance";
     case "client":
       return "/console/site";
   }

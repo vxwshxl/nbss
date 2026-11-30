@@ -72,6 +72,7 @@ const DEVICE_TABS: { value: RoleChoice | "all"; label: string }[] = [
   { value: "housekeeping", label: "Housekeepers" },
   { value: "supervisor", label: "Supervisors" },
   { value: "field_officer", label: "Field Officers" },
+  { value: "guard_reliever", label: "Guard Relievers" },
   { value: "admin", label: "Admins" },
   { value: "developer", label: "Developers" },
   { value: "client", label: "Clients" },

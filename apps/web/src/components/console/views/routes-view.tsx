@@ -12,6 +12,7 @@ import { supabaseServer } from "@/lib/supabase/server";
 /** The small role label beside a name in the guard picker; blank for a plain guard. */
 function roleHint(role: string | null, trade: string | null): string | undefined {
   if (role === "field_officer") return "Field officer";
+  if (role === "guard_reliever") return "Guard reliever";
   if (role === "supervisor") return "Supervisor";
   if (trade === "housekeeping") return "Housekeeper";
   return undefined;
@@ -72,7 +73,7 @@ export async function RoutesView({
 
   const [rows, guards, sites] = await Promise.all([
     q,
-    supabase.from("profiles").select("id, full_name, role, trade").in("role", ["guard", "supervisor", "field_officer"]).order("full_name"),
+    supabase.from("profiles").select("id, full_name, role, trade").in("role", ["guard", "guard_reliever", "supervisor", "field_officer"]).order("full_name"),
     supabase.from("sites").select("id, name").eq("active", true).order("name"),
   ]);
 

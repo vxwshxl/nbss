@@ -15,7 +15,7 @@ export type Enums = {
   sos_response: "responding" | "on_scene" | "cannot_respond";
   sos_status: "active" | "acknowledged" | "resolved" | "false_alarm";
   tracking_mode: "on_duty" | "emergency";
-  user_role: "developer" | "admin" | "field_officer" | "supervisor" | "guard" | "client";
+  user_role: "developer" | "admin" | "field_officer" | "supervisor" | "guard_reliever" | "guard" | "client";
 };
 
 export type Database = {
@@ -318,10 +318,10 @@ export type Database = {
           notifications_enabled: boolean | null;
           precise_location: boolean | null;
           autostart: string | null;
-          camera_permission: string | null;
           permissions_at: string | null;
           autostart_checked_at: string | null;
           autostart_checked_by: string | null;
+          camera_permission: string | null;
         };
         Insert: {
           id?: string;
@@ -346,10 +346,10 @@ export type Database = {
           notifications_enabled?: boolean | null;
           precise_location?: boolean | null;
           autostart?: string | null;
-          camera_permission?: string | null;
           permissions_at?: string | null;
           autostart_checked_at?: string | null;
           autostart_checked_by?: string | null;
+          camera_permission?: string | null;
         };
         Update: {
           id?: string;
@@ -374,10 +374,10 @@ export type Database = {
           notifications_enabled?: boolean | null;
           precise_location?: boolean | null;
           autostart?: string | null;
-          camera_permission?: string | null;
           permissions_at?: string | null;
           autostart_checked_at?: string | null;
           autostart_checked_by?: string | null;
+          camera_permission?: string | null;
         };
         Relationships: [];
       };
@@ -1650,6 +1650,12 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: Json;
       };
+      fmt_metres: {
+        Args: {
+          m: number;
+        };
+        Returns: string;
+      };
       geo_distance_m: {
         Args: {
           lat1: number;
@@ -1978,6 +1984,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      relief_people: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
+      relief_site_ids: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
       renotify_unanswered_sos: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
@@ -2005,6 +2019,12 @@ export type Database = {
       roster_mark_missed: {
         Args: Record<PropertyKey, never>;
         Returns: number;
+      };
+      sees_site: {
+        Args: {
+          p_site: string;
+        };
+        Returns: boolean;
       };
       send_location_pin: {
         Args: {

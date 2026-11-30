@@ -481,7 +481,7 @@ const myShifts: AiTool = {
     properties: { days: { type: "integer", minimum: 1, maximum: 90 } },
     required: [],
   },
-  roles: ["admin", "supervisor", "guard"],
+  roles: ["admin", "supervisor", "guard", "guard_reliever"],
   run: async (args, ctx) => {
     const { days = 30 } = z
       .object({ days: z.number().int().min(1).max(90).optional() })

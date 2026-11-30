@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { BadgeCheck, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, Sparkles, UserCog, Users } from "lucide-react";
+import { BadgeCheck, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { saveFeeSettings, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
@@ -45,7 +45,7 @@ export type FeeSettings = {
   buyer_gstin: string | null;
   account_billing_from?: string | null;
 };
-export type AccountKind = "admin" | "supervisor" | "guard" | "housekeeping" | "field_officer";
+export type AccountKind = "admin" | "supervisor" | "guard" | "housekeeping" | "field_officer" | "guard_reliever";
 export type BilledAccount = {
   id: string;
   name: string;
@@ -63,6 +63,7 @@ const KINDS: { kind: AccountKind; label: string; one: string; icon: typeof Users
   { kind: "guard", label: "Guards", one: "Guard", icon: ShieldCheck, tint: "text-emerald-700 bg-emerald-100" },
   { kind: "housekeeping", label: "Housekeepers", one: "Housekeeper", icon: Sparkles, tint: "text-amber-700 bg-amber-100" },
   { kind: "field_officer", label: "Field officers", one: "Field officer", icon: HardHat, tint: "text-rose-600 bg-rose-100" },
+  { kind: "guard_reliever", label: "Guard relievers", one: "Guard reliever", icon: ShieldPlus, tint: "text-teal-700 bg-teal-100" },
 ];
 const kindLabel = (k: AccountKind) => KINDS.find((x) => x.kind === k)?.one ?? k;
 

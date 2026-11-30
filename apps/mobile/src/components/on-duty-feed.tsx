@@ -2,13 +2,15 @@ import * as Location from "expo-location";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
+import { checksInAsStaff } from "@nbss/shared/identity";
+
 import { useAuth } from "@/lib/auth";
 import { onDutyChanged, openPunch } from "@/lib/duty";
 import { feedLocations } from "@/lib/location-task";
 import { IS_WEB } from "@/lib/runtime";
 
 /**
- * A supervisor's or field officer's own position while they are checked in and the
+ * A supervisor's, field officer's or guard reliever's own position while they are checked in and the
  * app is open, in the staff app (0082).
  *
  * The guard's Duty screen feeds its fixes into the outbox itself while it is open;
@@ -24,7 +26,7 @@ import { IS_WEB } from "@/lib/runtime";
  */
 export function OnDutyFeed() {
   const { role } = useAuth();
-  const fieldStaff = role === "supervisor" || role === "field_officer";
+  const fieldStaff = !!role && checksInAsStaff(role);
 
   useEffect(() => {
     if (!fieldStaff || IS_WEB) return;

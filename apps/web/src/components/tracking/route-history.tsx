@@ -55,12 +55,13 @@ export type RouteShift = {
   deviceFlag: string | null;
 };
 
-type RoleKey = "field_officer" | "supervisor" | "guard" | "housekeeping";
+type RoleKey = "field_officer" | "supervisor" | "guard_reliever" | "guard" | "housekeeping";
 
 /** Which of the four people chips a route's owner belongs under. */
 function roleKey(role: string | null, trade: string | null): RoleKey {
   if (role === "field_officer") return "field_officer";
   if (role === "supervisor") return "supervisor";
+  if (role === "guard_reliever") return "guard_reliever";
   if (trade === "housekeeping") return "housekeeping";
   return "guard";
 }
@@ -68,6 +69,7 @@ function roleKey(role: string | null, trade: string | null): RoleKey {
 const ROLE_FILTERS: { role: RoleKey; label: string }[] = [
   { role: "field_officer", label: "Field Officer" },
   { role: "supervisor", label: "Supervisor" },
+  { role: "guard_reliever", label: "Guard Reliever" },
   { role: "guard", label: "Guard" },
   { role: "housekeeping", label: "Housekeeper" },
 ];

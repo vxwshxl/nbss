@@ -183,7 +183,7 @@ export default function AssistantScreen() {
 
   if (session === null) return <Redirect href="/(auth)/sign-in" />;
 
-  const audience = profile?.role === "guard" ? "guard" : profile?.role === "client" ? "client" : "staff";
+  const audience = profile?.role === "guard" || profile?.role === "guard_reliever" ? "guard" : profile?.role === "client" ? "client" : "staff";
   const canSend = configured && !busy && draft.trim().length > 0;
 
   return (

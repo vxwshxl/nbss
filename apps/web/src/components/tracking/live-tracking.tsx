@@ -105,12 +105,13 @@ export type DutyGuard = {
 
 export type NotArrived = { shiftId: string; guardId: string; name: string; code: string; phone: string | null; siteId: string; siteName: string; startsAt: string };
 
-type RoleKey = "field_officer" | "supervisor" | "guard" | "housekeeping";
+type RoleKey = "field_officer" | "supervisor" | "guard_reliever" | "guard" | "housekeeping";
 
 /** Which of the four people chips a person belongs under. */
 function roleKey(role: string | null, trade: string | null): RoleKey {
   if (role === "field_officer") return "field_officer";
   if (role === "supervisor") return "supervisor";
+  if (role === "guard_reliever") return "guard_reliever";
   if (trade === "housekeeping") return "housekeeping";
   return "guard";
 }
@@ -118,6 +119,7 @@ function roleKey(role: string | null, trade: string | null): RoleKey {
 const ROLE_FILTERS: { key: string; role: RoleKey; label: string }[] = [
   { key: "r:field_officer", role: "field_officer", label: "Field Officer" },
   { key: "r:supervisor", role: "supervisor", label: "Supervisor" },
+  { key: "r:guard_reliever", role: "guard_reliever", label: "Guard Reliever" },
   { key: "r:guard", role: "guard", label: "Guard" },
   { key: "r:housekeeping", role: "housekeeping", label: "Housekeeper" },
 ];

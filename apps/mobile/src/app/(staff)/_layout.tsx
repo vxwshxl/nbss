@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 
-import { isStaff } from "@nbss/shared/identity";
+import { usesStaffApp } from "@nbss/shared/identity";
 
 import { FloatingSos } from "@/components/floating-sos";
 import { OnDutyFeed } from "@/components/on-duty-feed";
@@ -61,7 +61,9 @@ export default function StaffLayout() {
 
   if (session === undefined) return <Splash />;
   if (!session) return <Redirect href="/(auth)/sign-in" />;
-  if (role && !isStaff(role)) return <Redirect href="/" />;
+  if (role && !usesStaffApp(role)) return <Redirect href="/" />;
+  // A guard reliever has no roster or team of their own: the map, SOS and their account.
+  const reliever = role === "guard_reliever";
 
   return (
     <LiveFeedProvider>
@@ -113,6 +115,7 @@ export default function StaffLayout() {
         <Tabs.Screen
           name="today"
           options={{
+            href: reliever ? null : undefined,
             title: "Today",
             tabBarIcon: ({ color: c, size }: TabIcon) => (
               <CalendarClock size={size} color={c as string} strokeWidth={2} />
@@ -122,6 +125,7 @@ export default function StaffLayout() {
         <Tabs.Screen
           name="guards"
           options={{
+            href: reliever ? null : undefined,
             title: "Guards",
             tabBarIcon: ({ color: c, size }: TabIcon) => (
               <Users size={size} color={c as string} strokeWidth={2} />

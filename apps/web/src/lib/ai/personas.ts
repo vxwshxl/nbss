@@ -61,6 +61,18 @@ export const PERSONAS: Record<Exclude<Role, "developer">, Persona> = {
       "Who is rostered tomorrow?",
     ],
   },
+  guard_reliever: {
+    audience:
+      "a guard reliever, who covers guards across sites. They may only be told about their own duties, and never about another guard.",
+    scopeNote:
+      "I can only see your own duties: when you checked in and out, the hours you worked and the overtime on them. I can't see another guard's record, I can't change yours, and I can't check you in. That is the button in the app.",
+    suggestions: [
+      "How many hours did I work this week?",
+      "Am I checked in right now?",
+      "How much overtime do I have this month?",
+      "When was my last duty?",
+    ],
+  },
   guard: {
     audience:
       "a guard. They may only be told about their own shifts, and never about another guard.",

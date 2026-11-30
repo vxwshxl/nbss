@@ -34,6 +34,8 @@ export default function Index() {
     case "admin":
     case "field_officer":
     case "supervisor":
+    // A guard reliever has the map, not the console (0088).
+    case "guard_reliever":
       return <Redirect href="/(staff)/live" />;
     default:
       return <Redirect href="/(auth)/sign-in" />;

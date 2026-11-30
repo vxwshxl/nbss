@@ -51,7 +51,9 @@ export default async function AttendancePage({
     .order("check_in_at", { ascending: false })
     .limit(1000);
   if (siteId) query = query.eq("site_id", siteId);
-  const mine = session.profile.role === "guard";
+  // A guard reads only their own; a guard reliever also may read a site's while inside it (0088), so theirs is asked for by name.
+  const mine = session.profile.role === "guard" || session.profile.role === "guard_reliever";
+  if (session.profile.role === "guard_reliever") query = query.eq("guard_id", session.profile.id);
   const people = readPeople(q.people);
   if (!mine) query = narrowTo(query, await peopleScope(supabase, people));
   const [attendance, sites] = await Promise.all([query, mine ? Promise.resolve([]) : siteOptions(supabase, siteId)]);

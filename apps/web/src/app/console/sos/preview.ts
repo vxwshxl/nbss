@@ -122,6 +122,7 @@ export async function sosDetail(id: string): Promise<SosDetail | { error: string
   const roleName = (role: string | null, trade: string | null, audience: string): string => {
     if (audience === "client") return "Client";
     if (role === "field_officer") return "Field officer";
+    if (role === "guard_reliever") return "Guard reliever";
     if (role === "supervisor") return "Supervisor";
     if (role === "admin" || role === "developer") return "Office";
     if (trade === "housekeeping") return "Housekeeper";

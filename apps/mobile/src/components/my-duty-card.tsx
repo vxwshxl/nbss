@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { istTime } from "@nbss/shared/company";
+import { checksInAnywhere, checksInAsStaff } from "@nbss/shared/identity";
 
 import { Panel } from "@/components/panel";
 import { Select } from "@/components/select";
@@ -21,7 +22,8 @@ import { space } from "@/theme/tokens";
  * The supervisor's and field officer's own check-in, at the top of their Today tab (0082).
  *
  *   · Supervisor: at a site they are posted to supervise, inside its boundary, as a guard.
- *   · Field officer: from anywhere; their location is shared until they check out.
+ *   · Field officer and guard reliever: from anywhere; their location is shared until
+ *     they check out. A reliever sees a site's people only while inside it (0088).
  *
  * The server decides (punch_in, punch_out); this only shows the state and the buttons.
  * Tracking starts on check-in and stops on check-out, as for a guard.
@@ -30,8 +32,9 @@ export function MyDutyCard() {
   const { role } = useAuth();
   // No profile photo yet: the camera opens instead, and the check-in waits for it.
   const { requirePhoto } = useDpGate();
-  const field = role === "field_officer";
-  const staffOnDuty = role === "supervisor" || role === "field_officer";
+  const field = !!role && checksInAnywhere(role);
+  const reliever = role === "guard_reliever";
+  const staffOnDuty = !!role && checksInAsStaff(role);
   const fetcher = useCallback(async (): Promise<{ punch: OpenPunch | null; sites: Site[] }> => {
     if (!staffOnDuty) return { punch: null, sites: [] };
     const [punch, sites] = await Promise.all([openPunch(), field ? Promise.resolve([]) : supervisedSites()]);
@@ -93,6 +96,11 @@ export function MyDutyCard() {
           <Text variant="label">
             {`Checked in${punch.check_in_at ? ` at ${istTime(punch.check_in_at)}` : ""} · ${where}. `}
             {field ? "Your location is shared with the office until you check out." : "Check out at the site when you leave."}
+            {reliever ? " Walk into a site to see who is on duty there." : ""}
+          </Text>
+        ) : reliever ? (
+          <Text variant="label" tone="muted">
+            Check in from wherever you are. While you are on duty, the people at a site show on the map once you are inside it.
           </Text>
         ) : field ? null : sites.length === 0 ? (
           <Text variant="label" tone="muted">
@@ -115,7 +123,7 @@ export function MyDutyCard() {
           <SolidButton label="Check out" icon={LogOut} tone="ink" loading={busy} onPress={() => void checkOut()} />
         ) : field || sites.length > 0 ? (
           <SolidButton
-            label={field ? "Check in for field duty" : `Check in${sites.length === 1 ? ` at ${sites[0]!.name}` : ""}`}
+            label={reliever ? "Check in for relief duty" : field ? "Check in for field duty" : `Check in${sites.length === 1 ? ` at ${sites[0]!.name}` : ""}`}
             icon={LogIn}
             tone="green"
             loading={busy}

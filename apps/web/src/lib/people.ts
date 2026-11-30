@@ -20,6 +20,7 @@ export function workerLabel(trade?: string | null, role?: string | null): string
   // Supervisors and field officers check in too (0082).
   if (role === "supervisor") return "Supervisor";
   if (role === "field_officer") return "Field officer";
+  if (role === "guard_reliever") return "Guard reliever";
   return trade === "housekeeping" ? "Housekeeper" : "Guard";
 }
 
