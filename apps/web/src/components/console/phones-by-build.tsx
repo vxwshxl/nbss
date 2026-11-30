@@ -9,7 +9,7 @@ export type BuildPhone = { name: string; phone: string | null; device: string; s
 export type BuildGroup = { key: string; label: string; build: number | null; version: string | null; people: BuildPhone[] };
 
 /**
- * Guards' phones by the app build they run: a card per build (newest first), and the
+ * Everyone's phones by the app build they run: a card per build (newest first), and the
  * people on the one picked, searchable. A card is amber when that build is asked to update.
  */
 export function PhonesByBuild({ groups, required }: { groups: BuildGroup[]; required: number }) {

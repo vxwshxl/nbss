@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * "1.0.0 (25)" → { version: "1.0.0", build: 25 }. Apps from before build 24 send only
- * "1.0.0". Expo Go and the simulators are developers' test apps, not guards' phones.
+ * "1.0.0". Expo Go and the simulators are developers' test apps, not real phones.
  */
 function parse(appVersion: string | null): { version: string | null; build: number | null; test: boolean } {
   const { version, build } = parseAppVersion(appVersion);
@@ -26,7 +26,7 @@ function thirtyDaysAgo(): string {
   return new Date(Date.now() - 30 * 86_400_000).toISOString();
 }
 
-type Person = { full_name: string; phone: string | null; employee_code: string; active: boolean; is_test: boolean | null };
+type Person = { full_name: string; phone: string | null; employee_code: string; role: string; active: boolean; is_test: boolean | null };
 const one = <T,>(v: T | T[] | null): T | null => (Array.isArray(v) ? (v[0] ?? null) : v);
 
 /**
@@ -43,17 +43,18 @@ export default async function AppUpdatesPage() {
     admin.from("app_release").select("version_code, version_name, store_url, notes, updated_at").eq("id", 1).maybeSingle(),
     admin
       .from("guard_devices")
-      .select("id, profile_id, app_version, brand, model, last_seen_at, profiles!guard_devices_profile_id_fkey(full_name, phone, employee_code, active, is_test)")
+      .select("id, profile_id, app_version, brand, model, last_seen_at, profiles!guard_devices_profile_id_fkey(full_name, phone, employee_code, role, active, is_test)")
       .gte("last_seen_at", since)
       .order("last_seen_at", { ascending: false }),
   ]);
 
   const current = release ?? { version_code: 0, version_name: null, store_url: null, notes: null, updated_at: null };
 
-  // Real phones only: in the last 30 days, of active people, not test or load-test accounts or developer test apps.
+  // Every account's real phones: in the last 30 days, of active people, not developers,
+  // test or load-test accounts, or developer test apps.
   const used = (phones ?? [])
     .map((d) => ({ d, p: one(d.profiles as unknown as Person | null), v: parse(d.app_version) }))
-    .filter(({ p, v }) => p && p.active && !p.is_test && !/^(TEST|LOAD|E2F)-/.test(p.employee_code) && !v.test);
+    .filter(({ p, v }) => p && p.active && p.role !== "developer" && !p.is_test && !/^(TEST|LOAD|E2F)-/.test(p.employee_code) && !v.test);
 
   // One row per person, at the newest build they used: someone already on the latest build
   // is not also listed under an older one because of a second phone or an old install. On a
@@ -85,7 +86,7 @@ export default async function AppUpdatesPage() {
 
       <AppReleaseEditor release={current} latestBuild={latestBuild} />
 
-      <Panel tone="slate" title="Guards' phones" icon={Smartphone}>
+      <Panel tone="slate" title="Phones" icon={Smartphone}>
         <p className="mb-4 text-sm text-muted-foreground">
           {real.length} people used the app in the last 30 days, each shown once at the newest build they run
           {current.version_code > 0 ? (
@@ -95,7 +96,7 @@ export default async function AppUpdatesPage() {
           ) : (
             "."
           )}{" "}
-          Test accounts and developers&apos; test apps are left out. Pick a build to see who is on it.
+          Developers, test accounts and test apps are left out. Pick a build to see who is on it.
         </p>
         <PhonesByBuild groups={list} required={current.version_code} />
       </Panel>
