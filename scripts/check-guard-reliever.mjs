@@ -105,6 +105,16 @@ try {
   r = await as(rel, "select record_position($1, $2, 8) j", IN);
   check("checked out: not tracked", r.rows?.[0]?.j?.tracked === false, JSON.stringify(r.error ?? r.rows?.[0]));
 
+  // Every SOS reaches a reliever (0089), on duty or not, wherever they are.
+  const alert = (await c.query("insert into sos_alerts (site_id, raised_by, lat, lng) values ($1, $2, $3, $4) returning id", [SITE, g1, ...IN])).rows[0].id;
+  const heard = (await c.query("select audience from sos_recipients($1) where profile_id = $2", [alert, rel])).rows[0];
+  check("an SOS reaches the reliever (staff audience)", heard?.audience === "staff", JSON.stringify(heard));
+  await c.query("insert into sos_notifications (alert_id, profile_id, audience) select $1, profile_id, audience from sos_recipients($1) on conflict do nothing", [alert]);
+  r = await as(rel, "select (select count(*)::int from sos_alerts where id = $1) n, sos_map($1) is not null map", [alert]);
+  check("off duty and away: reads the alert and its map", r.rows?.[0]?.n === 1 && r.rows[0].map === true, JSON.stringify(r.error ?? r.rows?.[0]));
+  r = await as(rel, "select acknowledge_sos($1, 'responding') j", [alert]);
+  check("may answer it", !r.error, r.error);
+
   // Others unchanged.
   r = await as(g1, "select relief_site_ids() ids, (select count(*)::int from sites) n");
   check("a guard gets no relief sites", r.rows?.[0]?.ids?.length === 0, JSON.stringify(r.error ?? r.rows?.[0]));
