@@ -72,7 +72,7 @@ export default async function AppUpdatesPage() {
     // Apps from before build 24 report only their version, so they are counted together.
     const label = v.build == null ? "Build 23 or older" : `Build ${v.build}`;
     const g = groups.get(key) ?? { key, label, build: v.build, version: v.version, people: [] };
-    g.people.push({ name: p!.full_name, phone: p!.phone, device: [d.brand, d.model].filter(Boolean).join(" ") || "Unknown phone", seen: d.last_seen_at });
+    g.people.push({ id: d.profile_id, name: p!.full_name, phone: p!.phone, device: [d.brand, d.model].filter(Boolean).join(" ") || "Unknown phone", seen: d.last_seen_at });
     groups.set(key, g);
   }
   for (const g of groups.values()) g.people.sort((a, b) => a.name.localeCompare(b.name));

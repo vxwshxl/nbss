@@ -3,25 +3,28 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 
+import { PersonPreviewDialog } from "@/components/console/person-preview";
 import { cn, matchesSearch } from "@/lib/utils";
 
-export type BuildPhone = { name: string; phone: string | null; device: string; seen: string };
+export type BuildPhone = { id: string; name: string; phone: string | null; device: string; seen: string };
 export type BuildGroup = { key: string; label: string; build: number | null; version: string | null; people: BuildPhone[] };
 
 /**
  * Everyone's phones by the app build they run: a card per build (newest first), and the
  * people on the one picked, searchable. A card is amber when that build is asked to update.
+ * A row opens the person's full profile, as everywhere else in the console.
  */
 export function PhonesByBuild({ groups, required }: { groups: BuildGroup[]; required: number }) {
   const [picked, setPicked] = useState(groups[0]?.key ?? "");
   const [query, setQuery] = useState("");
+  const [personId, setPersonId] = useState<string | null>(null);
   const group = groups.find((g) => g.key === picked) ?? groups[0] ?? null;
   const behind = (g: BuildGroup) => required > 0 && (g.build == null || g.build < required);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = group?.people ?? [];
-    return q ? list.filter((p) => matchesSearch(q, p)) : list;
+    return q ? list.filter((p) => matchesSearch(q, { name: p.name, phone: p.phone, device: p.device })) : list;
   }, [group, query]);
 
   if (!group) return <p className="text-sm text-muted-foreground">No phones have reported in the last 30 days.</p>;
@@ -84,11 +87,19 @@ export function PhonesByBuild({ groups, required }: { groups: BuildGroup[]; requ
               </tr>
             )}
             {rows.map((p, i) => (
-              <tr key={`${p.name}-${i}`}>
-                <td className="px-4 py-2.5 font-medium">{p.name}</td>
+              <tr
+                key={`${p.id}-${i}`}
+                onClick={() => setPersonId(p.id)}
+                className="cursor-pointer transition-colors hover:bg-muted/60"
+              >
+                <td className="px-4 py-2.5 font-medium">
+                  <button type="button" onClick={() => setPersonId(p.id)} className="text-left hover:underline">
+                    {p.name}
+                  </button>
+                </td>
                 <td className="px-4 py-2.5">
                   {p.phone ? (
-                    <a href={`tel:${p.phone}`} className="font-mono text-primary hover:underline">
+                    <a href={`tel:${p.phone}`} onClick={(e) => e.stopPropagation()} className="font-mono text-primary hover:underline">
                       {p.phone}
                     </a>
                   ) : (
@@ -104,6 +115,8 @@ export function PhonesByBuild({ groups, required }: { groups: BuildGroup[]; requ
           </tbody>
         </table>
       </div>
+
+      <PersonPreviewDialog personId={personId} onClose={() => setPersonId(null)} />
     </div>
   );
 }
