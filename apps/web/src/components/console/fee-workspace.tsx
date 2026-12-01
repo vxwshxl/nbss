@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { BadgeCheck, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
+import { BadgeCheck, BellRing, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { feeReminder, saveFeeSettings, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
@@ -328,7 +328,7 @@ export function FeeWorkspace({
       {canEdit && settings && <RateForm settings={settings} />}
 
       <Dialog open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
-        <DialogContent className="max-h-[96dvh] overflow-y-auto p-0 sm:max-w-[860px]">
+        <DialogContent className={INVOICE_DIALOG}>
           {open && settings && (
             <Invoice
               inv={open}
@@ -346,6 +346,9 @@ export function FeeWorkspace({
     </div>
   );
 }
+
+/** The invoice popup: nearly the whole screen on a phone, a sheet of paper on a desk. */
+const INVOICE_DIALOG = "max-h-[94dvh] w-[calc(100%-1rem)] max-w-none gap-0 overflow-y-auto rounded-2xl p-0 sm:max-h-[96dvh] sm:w-full sm:max-w-[860px]";
 
 /** Pays one month through Razorpay's window; `done` runs once the payment is confirmed. */
 async function payFee(inv: FeeInvoice, settings: FeeSettings | null, done: () => void) {
@@ -471,7 +474,7 @@ export function FeeReminder() {
   return (
     <>
       <Dialog open={!!due} onOpenChange={(v) => !v && setDue(null)}>
-        <DialogContent className="max-h-[96dvh] overflow-y-auto p-0 sm:max-w-[860px]">
+        <DialogContent className={INVOICE_DIALOG}>
           {due && (
             <Invoice
               inv={due.invoice}
@@ -481,12 +484,13 @@ export function FeeReminder() {
               onPay={() => void pay()}
               onPrint={() => print([due.invoice])}
               note={
-                <span className="text-xs text-slate-500">
-                  Software fee due. This reminder shows twice a day until it is paid.{" "}
-                  <Link href="/console/software-fee" onClick={() => setDue(null)} className="font-medium text-[#009164] hover:underline">
-                    All months
+                <>
+                  <span className="font-semibold">Software fee due for {month(due.invoice.period)}.</span> This reminder shows twice a day until
+                  it is paid.{" "}
+                  <Link href="/console/software-fee" onClick={() => setDue(null)} className="font-semibold whitespace-nowrap underline underline-offset-2">
+                    See all months
                   </Link>
-                </span>
+                </>
               }
             />
           )}
@@ -648,7 +652,7 @@ function Invoice({
   onPay: () => void;
   onPrint: () => void;
   inDialog?: boolean;
-  /** A line beside the buttons (the reminder says why it opened). */
+  /** Why the popup opened (the reminder): a strip across the top. */
   note?: React.ReactNode;
 }) {
   const paid = inv.status === "paid";
@@ -656,10 +660,21 @@ function Invoice({
   const lines = linesOf(inv);
   const acc = inv.accounts ?? null;
   const Title = inDialog ? DialogTitle : "h2";
+  const canPay = !paid && !skipped && online && inv.total_paise >= 100;
+  const detail = (l: FeeLine) =>
+    isAccountsLine(l) && acc ? KINDS.filter((k) => acc[k.kind]).map((k) => `${acc[k.kind]} ${k.label.toLowerCase()}`).join(" · ") : month(inv.period);
+  const tag = (l: FeeLine) =>
+    l.tag && <span className="ml-2 inline-block rounded whitespace-nowrap bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wider text-emerald-700 uppercase">{l.tag}</span>;
 
   return (
     <div id="fee-invoice" className="bg-white text-[13px] leading-snug text-slate-800">
       <div className="h-1.5 bg-gradient-to-r from-[#006b4a] via-[#009164] to-[#14b8a6]" />
+      {note && (
+        <div className="flex items-start gap-2.5 border-b border-amber-200 bg-amber-50 py-3 pr-12 pl-4 text-[12.5px] leading-relaxed text-amber-900 sm:pl-9 print:hidden">
+          <BellRing className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          <p>{note}</p>
+        </div>
+      )}
       <div className="fee-body space-y-5 px-4 pt-5 pb-5 sm:px-9">
         {/* Title and number; the seller's mark on the right, or above it on a phone. */}
         <div className={cn("flex flex-col-reverse gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6", inDialog && "pr-8")}>
@@ -705,14 +720,34 @@ function Invoice({
               {!paid && !skipped && <span className="ml-1.5 text-[11px] text-slate-500">{inv.locked_at ? "amount locked" : "live until month end"}</span>}
             </dd>
           </dl>
-          <div className="sm:text-right">
+          <div className="order-first rounded-xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200 sm:order-none sm:rounded-none sm:bg-transparent sm:p-0 sm:text-right sm:ring-0">
             <p className="text-[11px] font-semibold text-slate-500">{paid ? "Total paid" : "Total due"}</p>
-            <p className="mt-0.5 border-b-2 border-slate-900 pb-0.5 text-[22px] font-black tracking-tight text-slate-900 tabular-nums">INR {inr(inv.total_paise).slice(1)}</p>
+            <p className="mt-0.5 text-[26px] font-black tracking-tight text-slate-900 tabular-nums sm:border-b-2 sm:border-slate-900 sm:pb-0.5 sm:text-[22px]">
+              INR {inr(inv.total_paise).slice(1)}
+            </p>
           </div>
         </div>
 
-        {/* The lines. */}
-        <table className="w-full border-collapse">
+        {/* The lines: a card each on a phone, where four columns have no room. */}
+        <div className="divide-y divide-slate-200 border-y-2 border-slate-800 sm:hidden">
+          {lines.length === 0 && <p className="py-3 text-slate-500">Nothing billed for {month(inv.period)}.</p>}
+          {lines.map((l, i) => (
+            <div key={i} className="py-3">
+              <p className="font-bold text-slate-900">
+                {l.label}
+                {tag(l)}
+              </p>
+              <p className="mt-0.5 text-[11.5px] text-slate-500">{detail(l)}</p>
+              <div className="mt-2 flex items-baseline justify-between gap-3 tabular-nums">
+                <span className="text-[12px] text-slate-600">
+                  {inr(l.rate_paise)} × {l.qty}
+                </span>
+                <span className="text-[14px] font-bold text-slate-900">{inr(l.amount_paise)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+        <table className="hidden w-full border-collapse sm:table">
           <thead>
             <tr className="border-y-2 border-slate-800 text-[11px] font-bold text-slate-700">
               <th className="hidden w-12 bg-slate-50 py-2 pl-3 text-left sm:table-cell">No.</th>
@@ -738,13 +773,9 @@ function Invoice({
                 <td className="bg-slate-50 py-2.5 pr-2 pl-2 sm:pr-3 sm:pl-0">
                   <p className="font-bold text-slate-900">
                     {l.label}
-                    {l.tag && <span className="ml-2 inline-block rounded whitespace-nowrap bg-emerald-100 px-1.5 py-px text-[9px] font-bold tracking-wider text-emerald-700 uppercase">{l.tag}</span>}
+                    {tag(l)}
                   </p>
-                  <p className="text-[11px] text-slate-500">
-                    {isAccountsLine(l) && acc
-                      ? KINDS.filter((k) => acc[k.kind]).map((k) => `${acc[k.kind]} ${k.label.toLowerCase()}`).join(" · ")
-                      : month(inv.period)}
-                  </p>
+                  <p className="text-[11px] text-slate-500">{detail(l)}</p>
                 </td>
                 <td className="border-l border-slate-200 py-2.5 pr-2 pl-2 text-right whitespace-nowrap tabular-nums">{inr(l.rate_paise)}</td>
                 <td className="px-1 py-2.5 text-center tabular-nums">{l.qty}</td>
@@ -826,22 +857,24 @@ function Invoice({
         <p className="text-center text-[14px] font-semibold text-[#009164]">Thank you for using our service. We appreciate the opportunity to work with you.</p>
 
         <p className="border-t border-slate-200 pt-3 text-center text-[11px] text-slate-400">This is a system generated invoice.</p>
+      </div>
 
-        <div className={cn("flex flex-wrap items-center gap-3 print:hidden", note ? "justify-between" : "justify-end")}>
-          {note}
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={onPrint}>
+      {/* Print and Pay: halves of a bar held at the bottom, in reach however far it scrolls. */}
+      {inDialog && (
+        <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:px-9 print:hidden">
+          <div className={cn("grid gap-3", canPay ? "grid-cols-2" : "grid-cols-1")}>
+            <Button variant="outline" size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={onPrint}>
               <Printer data-icon="inline-start" /> Print
             </Button>
-            {!paid && !skipped && online && inv.total_paise >= 100 && (
-              <Button size="sm" onClick={onPay} disabled={paying}>
+            {canPay && (
+              <Button size="lg" className="h-12 w-full rounded-xl text-[15px]" onClick={onPay} disabled={paying}>
                 {paying && <Loader2 className="animate-spin" />}
                 Pay {inr(inv.total_paise)}
               </Button>
             )}
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
