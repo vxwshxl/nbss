@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { BadgeCheck, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { saveFeeSettings, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
+import { feeReminder, saveFeeSettings, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -192,48 +193,16 @@ export function FeeWorkspace({
   async function pay(inv: FeeInvoice) {
     setPaying(inv.id);
     try {
-      const order = await startFeePayment(inv.id);
-      if (!order.ok) return void toast.error(order.error);
-      if (!(await loadCheckout()) || !window.Razorpay) return void toast.error("Could not load the payment window.");
-      new window.Razorpay({
-        key: order.keyId,
-        amount: order.amountPaise,
-        currency: "INR",
-        order_id: order.orderId,
-        name: settings?.seller_name ?? "Bodookhrang Tech Private Limited",
-        description: `NBSS software fee · ${month(inv.period)} · ${order.number}`,
-        prefill: order.prefill,
-        theme: { color: "#009164" },
-        handler: async (r: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
-          const v = await verifyFeePayment({ invoiceId: inv.id, orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature });
-          if (v.ok) toast.success("Payment received. Thank you.");
-          else toast.error(v.error ?? "Payment could not be confirmed.");
-          setOpen(null);
-          router.refresh();
-        },
-      }).open();
+      await payFee(inv, settings, () => {
+        setOpen(null);
+        router.refresh();
+      });
     } finally {
       setPaying(null);
     }
   }
 
-  // Invoices to print: drawn into a sheet attached to <body> that only print shows.
-  const [printing, setPrinting] = useState<FeeInvoice[] | null>(null);
-  useEffect(() => {
-    if (!printing) return;
-    document.body.classList.add("printing-fees");
-    const done = () => {
-      document.body.classList.remove("printing-fees");
-      setPrinting(null);
-    };
-    window.addEventListener("afterprint", done, { once: true });
-    const t = setTimeout(() => window.print(), 50);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("afterprint", done);
-      document.body.classList.remove("printing-fees");
-    };
-  }, [printing]);
+  const { print: setPrinting, sheet } = usePrintInvoices(settings);
 
   const rate = settings?.per_guard_paise ?? 3000;
   const gst = Number(settings?.gst_percent ?? 0);
@@ -373,9 +342,55 @@ export function FeeWorkspace({
         </DialogContent>
       </Dialog>
 
-      {printing &&
-        settings &&
-        createPortal(
+      {sheet}
+    </div>
+  );
+}
+
+/** Pays one month through Razorpay's window; `done` runs once the payment is confirmed. */
+async function payFee(inv: FeeInvoice, settings: FeeSettings | null, done: () => void) {
+  const order = await startFeePayment(inv.id);
+  if (!order.ok) return void toast.error(order.error);
+  if (!(await loadCheckout()) || !window.Razorpay) return void toast.error("Could not load the payment window.");
+  new window.Razorpay({
+    key: order.keyId,
+    amount: order.amountPaise,
+    currency: "INR",
+    order_id: order.orderId,
+    name: settings?.seller_name ?? "Bodookhrang Tech Private Limited",
+    description: `NBSS software fee · ${month(inv.period)} · ${order.number}`,
+    prefill: order.prefill,
+    theme: { color: "#009164" },
+    handler: async (r: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => {
+      const v = await verifyFeePayment({ invoiceId: inv.id, orderId: r.razorpay_order_id, paymentId: r.razorpay_payment_id, signature: r.razorpay_signature });
+      if (v.ok) toast.success("Payment received. Thank you.");
+      else toast.error(v.error ?? "Payment could not be confirmed.");
+      done();
+    },
+  }).open();
+}
+
+/** Invoices to print: drawn into a sheet attached to <body> that only print shows. */
+function usePrintInvoices(settings: FeeSettings | null) {
+  const [printing, setPrinting] = useState<FeeInvoice[] | null>(null);
+  useEffect(() => {
+    if (!printing) return;
+    document.body.classList.add("printing-fees");
+    const done = () => {
+      document.body.classList.remove("printing-fees");
+      setPrinting(null);
+    };
+    window.addEventListener("afterprint", done, { once: true });
+    const t = setTimeout(() => window.print(), 50);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("afterprint", done);
+      document.body.classList.remove("printing-fees");
+    };
+  }, [printing]);
+  const sheet =
+    printing && settings
+      ? createPortal(
           <div id="fee-print-root">
             {printing.map((inv) => (
               <div key={inv.id} className="fee-print-page">
@@ -384,8 +399,101 @@ export function FeeWorkspace({
             ))}
           </div>,
           document.body,
-        )}
-    </div>
+        )
+      : null;
+  return { print: setPrinting, sheet };
+}
+
+/** The half of the day it is in India: "2026-12-01 am" from midnight, "… pm" from noon. */
+function feeSlot(): string {
+  const ist = new Date(Date.now() + 330 * 60_000);
+  return `${ist.toISOString().slice(0, 10)} ${ist.getUTCHours() < 12 ? "am" : "pm"}`;
+}
+const FEE_SLOT_KEY = "nbss.feeReminderSlot";
+
+/**
+ * The software fee, put in front of an admin (and a developer, to see how it feels)
+ * while a month is unpaid: the invoice of the month to pay now, once in each half of
+ * the day in India. It may come back after midnight and again after noon, IST. Each
+ * browser remembers the half it last showed in, so moving between pages, reloading or a
+ * second tab does not bring it back; a tab left open picks up the next half within a
+ * minute. Paid, or nothing due, and it stays away.
+ */
+export function FeeReminder() {
+  const router = useRouter();
+  const [due, setDue] = useState<{ invoice: FeeInvoice; settings: FeeSettings; online: boolean } | null>(null);
+  const [paying, setPaying] = useState(false);
+  const { print, sheet } = usePrintInvoices(due?.settings ?? null);
+
+  useEffect(() => {
+    let busy = false;
+    const check = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      const slot = feeSlot();
+      try {
+        if (localStorage.getItem(FEE_SLOT_KEY) === slot) return;
+      } catch {
+        return;
+      }
+      busy = true;
+      try {
+        const r = await feeReminder();
+        localStorage.setItem(FEE_SLOT_KEY, slot);
+        if (r) setDue(r);
+      } catch {
+        // Offline or signed out: look again on the next tick.
+      } finally {
+        busy = false;
+      }
+    };
+    void check();
+    const t = setInterval(() => void check(), 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  async function pay() {
+    if (!due) return;
+    setPaying(true);
+    try {
+      await payFee(due.invoice, due.settings, () => {
+        setDue(null);
+        router.refresh();
+      });
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  return (
+    <>
+      <Dialog open={!!due} onOpenChange={(v) => !v && setDue(null)}>
+        <DialogContent className="max-h-[96dvh] overflow-y-auto p-0 sm:max-w-[860px]">
+          {due && (
+            <Invoice
+              inv={due.invoice}
+              s={due.settings}
+              paying={paying}
+              online={due.online}
+              onPay={() => void pay()}
+              onPrint={() => print([due.invoice])}
+              note={
+                <span className="text-xs text-slate-500">
+                  Software fee due. This reminder shows twice a day until it is paid.{" "}
+                  <Link href="/console/software-fee" onClick={() => setDue(null)} className="font-medium text-[#009164] hover:underline">
+                    All months
+                  </Link>
+                </span>
+              }
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      {sheet}
+    </>
   );
 }
 
@@ -523,7 +631,26 @@ function KindCard({
  * registrations at the foot. Sized to sit on one screen without scrolling (it only
  * scrolls on a very short window), and printed as one A4 page.
  */
-function Invoice({ inv, s, paying, online, onPay, onPrint, inDialog = true }: { inv: FeeInvoice; s: FeeSettings; paying: boolean; online: boolean; onPay: () => void; onPrint: () => void; inDialog?: boolean }) {
+function Invoice({
+  inv,
+  s,
+  paying,
+  online,
+  onPay,
+  onPrint,
+  inDialog = true,
+  note,
+}: {
+  inv: FeeInvoice;
+  s: FeeSettings;
+  paying: boolean;
+  online: boolean;
+  onPay: () => void;
+  onPrint: () => void;
+  inDialog?: boolean;
+  /** A line beside the buttons (the reminder says why it opened). */
+  note?: React.ReactNode;
+}) {
   const paid = inv.status === "paid";
   const skipped = inv.status === "skipped";
   const lines = linesOf(inv);
@@ -700,7 +827,8 @@ function Invoice({ inv, s, paying, online, onPay, onPrint, inDialog = true }: { 
 
         <p className="border-t border-slate-200 pt-3 text-center text-[11px] text-slate-400">This is a system generated invoice.</p>
 
-        <div className="flex justify-end print:hidden">
+        <div className={cn("flex flex-wrap items-center gap-3 print:hidden", note ? "justify-between" : "justify-end")}>
+          {note}
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={onPrint}>
               <Printer data-icon="inline-start" /> Print

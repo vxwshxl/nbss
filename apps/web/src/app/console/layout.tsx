@@ -6,6 +6,7 @@ import { startImpersonation, stopImpersonation } from "@/app/console/impersonate
 import { BrandLockup } from "@/components/brand";
 import { ConsoleNav } from "@/components/console/console-nav";
 import { SosAlarm } from "@/components/console/sos-alarm";
+import { FeeReminder } from "@/components/console/fee-workspace";
 import { navIndexFor } from "@/components/console/nav-items";
 import {
   ImpersonationControl,
@@ -187,6 +188,8 @@ export default async function ConsoleLayout({ children }: { children: React.Reac
         clientTopic={profile.role === "client" ? `client:${profile.id}` : undefined}
       />
       {isStaff(realProfile.role) && <SosAlarm key="sos" />}
+      {/* The software fee, twice a day while a month is unpaid: admins, and developers too. */}
+      {(profile.role === "admin" || profile.role === "developer") && <FeeReminder key="fee" />}
       <div key="page" className="contents">{children}</div>
       </div>
     </AppShell>

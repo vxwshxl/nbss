@@ -355,6 +355,20 @@
      */
     overflow-x: clip;
   }
+  /*
+   * A dialog locks scrolling with `overflow: hidden` on <body> (react-remove-scroll,
+   * body[data-scroll-locked]). With <html> clipped too, body's overflow no longer passes
+   * to the page, so <body> became a scroll box of its own, scrolled to the top: the sticky
+   * sidebar and top bar stuck to it and jumped up the page while any popup was open.
+   * Lock the page itself instead, and keep <body> from ever being a scroller.
+   */
+  html:has(> body[data-scroll-locked]) {
+    overflow: hidden;
+  }
+  html body[data-scroll-locked] {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+  }
   /* A long unbroken word (a URL, an ID) breaks rather than pushing its box wider. */
   body {
     overflow-wrap: break-word;

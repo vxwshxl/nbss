@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { currentSession } from "@/lib/auth";
 import { markFeePaid } from "@/lib/billing/fee";
 import { checkoutSignatureValid, createOrder, razorpayConfigured, razorpayKeyId } from "@/lib/billing/razorpay";
-import { supabaseAdmin } from "@/lib/supabase/server";
+import type { FeeInvoice, FeeSettings } from "@/components/console/fee-workspace";
+import { supabaseAdmin, supabaseServer } from "@/lib/supabase/server";
 
 type Start =
   | { ok: true; orderId: string; keyId: string; amountPaise: number; number: string; prefill: { name: string; email: string; contact: string } }
@@ -94,4 +95,24 @@ export async function setFeeSkipped(invoiceId: string, skip: boolean, note?: str
     .neq("status", "paid");
   revalidatePath("/console/software-fee");
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * The month to put in front of an admin now (FeeReminder): the oldest unpaid one with
+ * something due, read as the fee page reads it (the live month brought up to date first).
+ * Nothing for anyone but an admin or a developer, or when nothing is due.
+ */
+export async function feeReminder(): Promise<{ invoice: FeeInvoice; settings: FeeSettings; online: boolean } | null> {
+  const session = await currentSession();
+  const role = session?.profile.role;
+  if (!session || (role !== "admin" && role !== "developer")) return null;
+  const supabase = await supabaseServer();
+  await supabase.rpc("software_fee_sync");
+  const [{ data: settings }, { data: unpaid }] = await Promise.all([
+    supabase.from("software_fee_settings").select("*").eq("id", true).maybeSingle(),
+    supabase.from("software_fee_invoices").select("*").eq("status", "unpaid").gte("total_paise", 100).order("period", { ascending: true }).limit(1),
+  ]);
+  const invoice = unpaid?.[0];
+  if (!settings || !invoice) return null;
+  return { invoice: invoice as unknown as FeeInvoice, settings: settings as unknown as FeeSettings, online: razorpayConfigured() };
 }
