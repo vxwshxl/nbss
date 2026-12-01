@@ -40,7 +40,7 @@ const ROLE_INFO: Record<RoleChoice, { summary: string; can: string[]; tone: stri
   },
   guard_reliever: {
     summary: "Covers guards across sites, through the app. Checks in from anywhere and is tracked until checking out; sees every site, and a site's people only while standing inside it.",
-    can: ["Check in and out from anywhere", "See every site on the map", "See who is on duty at a site while inside it", "Hear every SOS, wherever they are, and answer it", "Raise an SOS", "See their own duties, route and attendance"],
+    can: ["Check in and out from anywhere", "See every site on the map", "See who is on duty at a site while inside it", "Hear every SOS, wherever they are, and answer it", "On an SOS, see who raised it, from where, and everyone at that site", "Raise an SOS", "See their own duties, route and attendance"],
     tone: "from-teal-50 to-emerald-50 border-teal-200",
     chip: "bg-teal-600",
   },

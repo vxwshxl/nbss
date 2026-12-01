@@ -2103,6 +2103,10 @@ export type Database = {
         };
         Returns: { profile_id: string; audience: Enums["sos_audience"] }[];
       };
+      sos_relief_people: {
+        Args: Record<PropertyKey, never>;
+        Returns: string[];
+      };
       sos_siren_sites: {
         Args: {
           p_site_ids: string[];
