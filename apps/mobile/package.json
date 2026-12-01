@@ -74,5 +74,14 @@
     "start:go": "expo start --go"
   },
   "private": true,
-  "description": "The app guards, supervisors and clients carry. Live location, SOS, and the service book."
+  "description": "The app guards, supervisors and clients carry. Live location, SOS, and the service book.",
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-splash-screen"
+        ]
+      }
+    }
+  }
 }
