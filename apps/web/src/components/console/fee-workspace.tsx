@@ -328,7 +328,7 @@ export function FeeWorkspace({
       {canEdit && settings && <RateForm settings={settings} />}
 
       <Dialog open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
-        <DialogContent className={INVOICE_DIALOG}>
+        <DialogContent className={INVOICE_DIALOG} onOpenAutoFocus={focusSheet}>
           {open && settings && (
             <Invoice
               inv={open}
@@ -349,6 +349,12 @@ export function FeeWorkspace({
 
 /** The invoice popup: nearly the whole screen on a phone, a sheet of paper on a desk. */
 const INVOICE_DIALOG = "max-h-[94dvh] w-[calc(100%-1rem)] max-w-none gap-0 overflow-y-auto rounded-2xl p-0 sm:max-h-[96dvh] sm:w-full sm:max-w-[860px]";
+
+/** Focus the invoice itself on opening, not its first button (which then looked picked). */
+const focusSheet = (e: Event) => {
+  e.preventDefault();
+  (e.currentTarget as HTMLElement | null)?.focus();
+};
 
 /** Pays one month through Razorpay's window; `done` runs once the payment is confirmed. */
 async function payFee(inv: FeeInvoice, settings: FeeSettings | null, done: () => void) {
@@ -474,7 +480,7 @@ export function FeeReminder() {
   return (
     <>
       <Dialog open={!!due} onOpenChange={(v) => !v && setDue(null)}>
-        <DialogContent className={INVOICE_DIALOG}>
+        <DialogContent className={INVOICE_DIALOG} onOpenAutoFocus={focusSheet}>
           {due && (
             <Invoice
               inv={due.invoice}
