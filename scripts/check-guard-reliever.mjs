@@ -115,6 +115,9 @@ try {
   await c.query("insert into sos_notifications (alert_id, profile_id, audience) select $1, profile_id, audience from sos_recipients($1) on conflict do nothing", [alert]);
   r = await as(rel, "select (select count(*)::int from sos_alerts where id = $1) n, sos_map($1) is not null map", [alert]);
   check("off duty and away: reads the alert and its map", r.rows?.[0]?.n === 1 && r.rows[0].map === true, JSON.stringify(r.error ?? r.rows?.[0]));
+  // 0091: a test site's SOS rings no live phone.
+  const sides = (await c.query("select count(*) filter (where not p.is_test)::int live, count(*) filter (where p.is_test)::int test from sos_recipients($1) r join profiles p on p.id = r.profile_id", [alert])).rows[0];
+  check("a test site's SOS reaches test accounts only", sides.live === 0 && sides.test > 0, JSON.stringify(sides));
   // 0090: the SOS list names the raiser, and the people at the site, while away.
   r = await as(rel, "select p.full_name from sos_alerts s join profiles p on p.id = s.raised_by where s.id = $1", [alert]);
   check("off duty and away: the SOS list names who raised it", r.rows?.length === 1, JSON.stringify(r.error ?? r.rows));

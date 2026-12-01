@@ -1,0 +1,50 @@
+diff --git a/android/src/main/java/expo/modules/splashscreen/SplashScreenManager.kt b/android/src/main/java/expo/modules/splashscreen/SplashScreenManager.kt
+index bc44b70db9510294ff487d8f458346c36f319e9d..67721b9de96d84abb3c973e92b0975314b990dd6 100644
+--- a/android/src/main/java/expo/modules/splashscreen/SplashScreenManager.kt
++++ b/android/src/main/java/expo/modules/splashscreen/SplashScreenManager.kt
+@@ -5,7 +5,6 @@ import android.os.Build
+ import android.view.View
+ import android.view.ViewTreeObserver.OnPreDrawListener
+ import android.view.animation.AccelerateInterpolator
+-import android.window.SplashScreenView
+ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+ import com.facebook.react.bridge.ReactMarker
+ import com.facebook.react.bridge.ReactMarkerConstants
+@@ -41,21 +40,22 @@ object SplashScreenManager {
+       }
+     })
+ 
+-    splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
+-      val splashScreenView = splashScreenViewProvider.view
+-      splashScreenView
+-        .animate()
+-        .setDuration(exitAnimationDuration)
+-        .alpha(0.0f)
+-        .setInterpolator(AccelerateInterpolator())
+-        .withEndAction {
+-          if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+-            splashScreenViewProvider.remove()
+-          } else {
+-            // Avoid calling applyThemesSystemBarAppearance
+-            (splashScreenView as SplashScreenView).remove()
+-          }
+-        }.start()
++    // NBSS patch: on Android 12+ an exit listener makes the system hand its splash
++    // view over to the app (ActivityThread.syncTransferSplashscreenViewTransaction),
++    // which crashes on some phones (realme, Android 13) with a NullPointerException in
++    // SurfaceControl.checkNotReleased when the window's surface is already gone. Without
++    // a listener the system removes its own splash once the first frame draws, so the
++    // fade is kept only below Android 12, where the splash is our own view.
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
++      splashScreen.setOnExitAnimationListener { splashScreenViewProvider ->
++        splashScreenViewProvider.view
++          .animate()
++          .setDuration(exitAnimationDuration)
++          .alpha(0.0f)
++          .setInterpolator(AccelerateInterpolator())
++          .withEndAction { splashScreenViewProvider.remove() }
++          .start()
++      }
+     }
+   }
+ 

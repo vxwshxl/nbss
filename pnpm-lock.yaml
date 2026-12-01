@@ -7,6 +7,11 @@ settings:
 overrides:
   '@types/react': ~19.3.0
 
+patchedDependencies:
+  expo-splash-screen@58.0.15:
+    hash: 94e1bb2a07cad4de01f9bb2b6edd68e444c2326d96ffbd3a5eff208478e5826f
+    path: patches/expo-splash-screen@58.0.15.patch
+
 importers:
 
   .:
@@ -124,7 +129,7 @@ importers:
         version: 58.0.3(expo@58.1.0)
       expo-splash-screen:
         specifier: ~58.0.15
-        version: 58.0.15(expo@58.1.0)(typescript@6.0.3)
+        version: 58.0.15(patch_hash=94e1bb2a07cad4de01f9bb2b6edd68e444c2326d96ffbd3a5eff208478e5826f)(expo@58.1.0)(typescript@6.0.3)
       expo-status-bar:
         specifier: ~58.0.5
         version: 58.0.5(expo@58.1.0)(react-native@0.88.1(@babel/core@7.29.7)(@react-native/metro-config@0.86.3(@babel/core@7.29.7))(@types/react@19.3.0)(react@19.3.0))(react@19.3.0)
@@ -10093,13 +10098,13 @@ snapshots:
       '@remotion/timeline-utils': 4.0.529(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@rspack/core': 1.7.11(@swc/helpers@0.5.15)
       '@rspack/plugin-react-refresh': 1.6.1(react-refresh@0.18.0)
-      css-loader: 7.1.4(@rspack/core@1.7.11(@swc/helpers@0.5.15))(webpack@5.105.0(postcss@8.5.31))
+      css-loader: 7.1.4(@rspack/core@1.7.11(@swc/helpers@0.5.15))(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.31))
       esbuild: 0.28.1
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       react-refresh: 0.18.0
       remotion: 4.0.529(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      style-loader: 4.0.0(webpack@5.105.0(postcss@8.5.31))
+      style-loader: 4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.31))
       webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.31)
     transitivePeerDependencies:
       - '@minify-html/node'
@@ -11610,7 +11615,7 @@ snapshots:
     dependencies:
       hyphenate-style-name: 1.1.0
 
-  css-loader@7.1.4(@rspack/core@1.7.11(@swc/helpers@0.5.15))(webpack@5.105.0(postcss@8.5.31)):
+  css-loader@7.1.4(@rspack/core@1.7.11(@swc/helpers@0.5.15))(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.31)):
     dependencies:
       icss-utils: 5.1.0(postcss@8.5.31)
       postcss: 8.5.31
@@ -12509,7 +12514,7 @@ snapshots:
 
   expo-server@58.1.0: {}
 
-  expo-splash-screen@58.0.15(expo@58.1.0)(typescript@6.0.3):
+  expo-splash-screen@58.0.15(patch_hash=94e1bb2a07cad4de01f9bb2b6edd68e444c2326d96ffbd3a5eff208478e5826f)(expo@58.1.0)(typescript@6.0.3):
     dependencies:
       '@expo/config-plugins': 58.0.14(typescript@6.0.3)
       '@expo/image-utils': 0.12.7(typescript@6.0.3)
@@ -15188,7 +15193,7 @@ snapshots:
 
   structured-headers@0.4.1: {}
 
-  style-loader@4.0.0(webpack@5.105.0(postcss@8.5.31)):
+  style-loader@4.0.0(webpack@5.105.0(esbuild@0.28.1)(postcss@8.5.31)):
     dependencies:
       webpack: 5.105.0(esbuild@0.28.1)(postcss@8.5.31)
 

@@ -33,3 +33,9 @@ onlyBuiltDependencies:
 # the other copy.
 overrides:
   "@types/react": ~19.3.0
+
+# Local fixes to installed packages, applied on every install (EAS included).
+#   expo-splash-screen: no splash hand-over on Android 12+, which crashed some
+#   phones at start-up (SurfaceControl.checkNotReleased, realme Android 13).
+patchedDependencies:
+  expo-splash-screen@58.0.15: patches/expo-splash-screen@58.0.15.patch
