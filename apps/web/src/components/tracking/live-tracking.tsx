@@ -25,8 +25,10 @@ import {
   ShieldCheck,
   Smartphone,
   UserRoundX,
+  UsersRound,
   X,
 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 import { EVENTS, LIVE_MAP_CHANNEL, type LivePosition, type PositionBatch } from "@nbss/shared/realtime";
 
@@ -107,7 +109,7 @@ export type NotArrived = { shiftId: string; guardId: string; name: string; code:
 
 type RoleKey = "field_officer" | "supervisor" | "guard_reliever" | "guard" | "housekeeping";
 
-/** Which of the four people chips a person belongs under. */
+/** Which role a person is filtered under. */
 function roleKey(role: string | null, trade: string | null): RoleKey {
   if (role === "field_officer") return "field_officer";
   if (role === "supervisor") return "supervisor";
@@ -116,13 +118,15 @@ function roleKey(role: string | null, trade: string | null): RoleKey {
   return "guard";
 }
 
-const ROLE_FILTERS: { key: string; role: RoleKey; label: string }[] = [
-  { key: "r:field_officer", role: "field_officer", label: "Field Officer" },
-  { key: "r:supervisor", role: "supervisor", label: "Supervisor" },
-  { key: "r:guard_reliever", role: "guard_reliever", label: "Guard Reliever" },
-  { key: "r:guard", role: "guard", label: "Guard" },
-  { key: "r:housekeeping", role: "housekeeping", label: "Housekeeper" },
+/** The role picker's order: by rank, most senior first. */
+const ROLE_FILTERS: { role: RoleKey; label: string }[] = [
+  { role: "field_officer", label: "Field Officer" },
+  { role: "supervisor", label: "Supervisor" },
+  { role: "guard_reliever", label: "Guard Reliever" },
+  { role: "guard", label: "Guard" },
+  { role: "housekeeping", label: "Housekeeper" },
 ];
+const ALL_ROLES = "all";
 
 const STATE_FILTERS: { key: "all" | GuardState; label: string }[] = [
   { key: "all", label: "All" },
@@ -201,6 +205,7 @@ export function LiveTracking({
   const [selected, setSelected] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ lat: number; lng: number; key: string; offset?: { x: number; y: number } } | null>(null);
   const [filter, setFilter] = useState<string>("all");
+  const [role, setRole] = useState<string>(ALL_ROLES);
   // One site, or every site (the default).
   const [site, setSite] = useState<string>(ALL_SITES);
   const atSite = (siteId: string) => site === ALL_SITES || siteId === site;
@@ -302,28 +307,30 @@ export function LiveTracking({
     [guards, positions, sosGuards, now, site],
   );
 
-  const counts = useMemo(() => {
-    const c: Record<string, number> = { all: rows.length };
+  // Role counts are of the whole site; the state chips count within the chosen role,
+  // so "Supervisor" then "No signal" reads as supervisors without signal.
+  const roleCounts = useMemo(() => {
+    const c: Record<string, number> = { [ALL_ROLES]: rows.length };
     for (const r of rows) {
-      const k = r.state === "stale" || r.state === "waiting" ? "offline" : r.state;
+      const k = roleKey(r.g.role, r.g.trade);
       c[k] = (c[k] ?? 0) + 1;
-      c[`r:${roleKey(r.g.role, r.g.trade)}`] = (c[`r:${roleKey(r.g.role, r.g.trade)}`] ?? 0) + 1;
     }
     return c;
   }, [rows]);
 
-  // All four role chips always show (0 when nobody of that role is on duty), so the
-  // office always knows a field officer or supervisor could be filtered for.
-  const roleChips = ROLE_FILTERS;
+  const ofRole = useMemo(() => (role === ALL_ROLES ? rows : rows.filter((r) => roleKey(r.g.role, r.g.trade) === role)), [rows, role]);
 
-  const shown = rows
-    .filter((r) =>
-      filter === "all"
-        ? true
-        : filter.startsWith("r:")
-          ? `r:${roleKey(r.g.role, r.g.trade)}` === filter
-          : r.state === filter || (filter === "offline" && (r.state === "stale" || r.state === "waiting")),
-    )
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: ofRole.length };
+    for (const r of ofRole) {
+      const k = r.state === "stale" || r.state === "waiting" ? "offline" : r.state;
+      c[k] = (c[k] ?? 0) + 1;
+    }
+    return c;
+  }, [ofRole]);
+
+  const shown = ofRole
+    .filter((r) => filter === "all" || r.state === filter || (filter === "offline" && (r.state === "stale" || r.state === "waiting")))
     .filter((r) => {
       return matchesSearch(query, r);
     })
@@ -556,7 +563,26 @@ export function LiveTracking({
           list of two hundred guards never pushes the map off the screen. */}
       <aside className="order-3 flex max-h-[75vh] min-h-0 flex-col overflow-hidden rounded-2xl border border-app-line bg-card lg:order-1 lg:h-[calc(100dvh-190px)] lg:max-h-none">
         <div className="space-y-3 border-b border-app-line-soft p-3">
-          {sites.length > 1 && <SiteFilter sites={sites} value={site} onChange={setSite} className="h-10" />}
+          <div className={cn("grid gap-2", sites.length > 1 && "grid-cols-2")}>
+            {sites.length > 1 && <SiteFilter sites={sites} value={site} onChange={setSite} className="h-10" />}
+            {/* Every role is listed, 0 or not, so the office always sees a field officer or supervisor could be picked. */}
+            <Select value={role} onValueChange={setRole}>
+              <SelectTrigger aria-label="Role" className="h-10 w-full rounded-full border-0 bg-muted/70 px-3 ring-1 ring-border/60">
+                <UsersRound className="size-4 shrink-0 text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper" align="start" searchable={false}>
+                <SelectItem value={ALL_ROLES}>
+                  All roles <span className="text-muted-foreground tabular-nums">{roleCounts[ALL_ROLES] ?? 0}</span>
+                </SelectItem>
+                {ROLE_FILTERS.map((f) => (
+                  <SelectItem key={f.role} value={f.role}>
+                    {f.label} <span className="text-muted-foreground tabular-nums">{roleCounts[f.role] ?? 0}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <label className="flex h-10 items-center gap-2 rounded-full bg-muted/70 px-3.5 ring-1 ring-border/60 focus-within:ring-2 focus-within:ring-ring/50">
             <Search className="size-4 text-muted-foreground" />
             <input
@@ -566,19 +592,10 @@ export function LiveTracking({
               className="min-w-0 flex-1 bg-transparent text-sm outline-none"
             />
           </label>
-          <div className="flex flex-col gap-1.5">
-            {roleChips.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {roleChips.map((f) => (
-                  <Chip key={f.key} active={filter === f.key} onClick={() => setFilter(f.key)} label={f.label} count={counts[f.key] ?? 0} />
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-1.5">
-              {STATE_FILTERS.map((f) => (
-                <Chip key={f.key} active={filter === f.key} onClick={() => setFilter(f.key)} label={f.label} count={counts[f.key] ?? 0} />
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-1.5">
+            {STATE_FILTERS.map((f) => (
+              <Chip key={f.key} active={filter === f.key} onClick={() => setFilter(f.key)} label={f.label} count={counts[f.key] ?? 0} />
+            ))}
           </div>
         </div>
 
