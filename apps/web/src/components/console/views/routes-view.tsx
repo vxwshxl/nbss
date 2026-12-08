@@ -141,7 +141,7 @@ export async function RoutesView({
       {/* Daily / Monthly / Yearly on the title's line, so the list and the map get the height. */}
       <PageHeader
         title="Route history"
-        action={<PeriodSwitch period={period} at={at} today={today} inHeader />}
+        action={<PeriodSwitch period={period} at={at} today={today} inHeader marks={{ kind: "attendance", guard: guard ?? null, site: onlySite ?? null }} />}
       />
       <RouteHistory
         shifts={shifts}

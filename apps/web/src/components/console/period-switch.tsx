@@ -2,9 +2,11 @@
 
 import { useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, Loader2, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 
-import { convertAt, currentAt, periodTitle, stepPeriod, type Period } from "@/lib/period";
+import type { MarkSource } from "@/app/console/period-marks";
+import { PeriodPicker } from "@/components/console/period-picker";
+import { convertAt, type Period } from "@/lib/period";
 import { cn } from "@/lib/utils";
 
 const PERIODS: { key: Period; label: string }[] = [
@@ -14,7 +16,7 @@ const PERIODS: { key: Period; label: string }[] = [
 ];
 
 /**
- * Daily, Monthly or Yearly, then earlier and later: the one period control every log in
+ * Daily, Monthly or Yearly, then a calendar to pick the day, month or year: the one period control every log in
  * the console uses, on the page title's line (`inHeader`). It writes `?period=…&at=…` and keeps the page's other parameters.
  * `children` sits at the end of the bar (a site filter, say).
  */
@@ -25,6 +27,7 @@ export function PeriodSwitch({
   children,
   className,
   inHeader = false,
+  marks,
 }: {
   period: Period;
   at: string;
@@ -33,6 +36,8 @@ export function PeriodSwitch({
   className?: string;
   /** Drawn on the page title's line (PageHeader's action): no card of its own. */
   inHeader?: boolean;
+  /** Colour the calendar's days, months or years that had duty. */
+  marks?: MarkSource;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -44,8 +49,6 @@ export function PeriodSwitch({
     q.set("at", a);
     start(() => router.push(`${pathname}?${q.toString()}`, { scroll: false }));
   };
-  const current = currentAt(period, today);
-  const next = stepPeriod(period, at, 1);
 
   return (
     <div
@@ -73,29 +76,15 @@ export function PeriodSwitch({
         ))}
       </div>
 
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <button type="button" onClick={() => go(period, stepPeriod(period, at, -1))} aria-label="Earlier" className="grid size-9 shrink-0 place-items-center rounded-full ring-1 ring-border hover:bg-muted">
-          <ChevronLeft className="size-4" />
-        </button>
-        <p className="flex min-w-0 flex-1 items-center justify-center gap-2 truncate text-center text-sm font-semibold md:flex-none md:min-w-64">
-          {pending ? <Loader2 className="size-4 shrink-0 animate-spin text-emerald-700" /> : <CalendarDays className="size-4 shrink-0 text-emerald-700" />}
-          <span className="truncate">{periodTitle(period, at, today)}</span>
-        </p>
-        <button
-          type="button"
-          onClick={() => go(period, next)}
-          disabled={next > current}
-          aria-label="Later"
-          className="grid size-9 shrink-0 place-items-center rounded-full ring-1 ring-border hover:bg-muted disabled:opacity-40"
-        >
-          <ChevronRight className="size-4" />
-        </button>
-        {at !== current && (
-          <button type="button" onClick={() => go(period, current)} className="shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-border hover:bg-muted">
-            {period === "day" ? "Today" : period === "month" ? "This month" : "This year"}
-          </button>
-        )}
-      </div>
+      <PeriodPicker
+        period={period}
+        at={at}
+        today={today}
+        marks={marks}
+        pending={pending}
+        onPick={(a) => go(period, a)}
+        className="flex-1 md:min-w-64 md:flex-none"
+      />
 
       {children ? <div className="flex flex-wrap items-center gap-2 md:ml-auto">{children}</div> : null}
     </div>
