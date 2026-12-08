@@ -189,13 +189,17 @@ export function Gallery({ period, at, today }: { period: Period; at: string; tod
   return (
     <div className="crm-ground min-h-dvh">
       <header className="sticky top-0 z-30 border-b-2 border-border bg-elevated/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-[84px] max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
           <Link href="/" aria-label="NBSS home">
-            <BrandLockup size="xs" />
+            <BrandLockup size="xs" priority />
           </Link>
-          <Button asChild variant="outline" size="lg">
-            <Link href="/console">Open the console</Link>
-          </Button>
+          {/* The main site's header button, so the two headers read as one. */}
+          <Link
+            href="/console"
+            className="inline-flex h-10 items-center rounded-full bg-ink px-5 text-sm font-medium text-ink-fg transition-[opacity,scale] duration-200 ease-quick hover:scale-[1.03] active:scale-[0.98]"
+          >
+            Open the console
+          </Link>
         </div>
       </header>
 
@@ -614,7 +618,7 @@ export function Gallery({ period, at, today }: { period: Period; at: string; tod
 
 function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="scroll-mt-24 pt-16">
+    <section id={id} className="scroll-mt-28 pt-16">
       <h2 className="text-xl font-semibold">{title}</h2>
       {note && <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{note}</p>}
       <div className="mt-6">{children}</div>
