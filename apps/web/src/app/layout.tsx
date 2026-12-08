@@ -99,11 +99,10 @@ export const viewport: Viewport = {
   // guard punching in at a gate.
   interactiveWidget: "resizes-content",
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1f1f1f" },
-  ],
-  colorScheme: "light dark",
+  // Light only, whatever the device is set to (see ThemeProvider): one bar
+  // colour, and no "dark" in color-scheme so the browser never paints dark.
+  themeColor: "#ffffff",
+  colorScheme: "light",
 };
 
 /**
