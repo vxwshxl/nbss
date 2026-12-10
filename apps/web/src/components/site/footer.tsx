@@ -78,7 +78,6 @@ export function SiteFooter() {
               <li key={label}>
                 <a
                   href={href}
-                  aria-label={`${label}: ${value}`}
                   {...(href.startsWith("http") && { target: "_blank", rel: "noopener noreferrer" })}
                   style={{ ["--c" as string]: color }}
                   className="group flex h-full flex-col items-center gap-2 rounded-xl bg-(--c)/10 p-3 text-center ring-1 ring-(--c)/25 transition-[background-color,box-shadow,translate] duration-[180ms] ease-quick hover:-translate-y-0.5 hover:bg-(--c)/15 hover:ring-(--c)/60 sm:flex-row sm:gap-4 sm:p-4 sm:text-left"

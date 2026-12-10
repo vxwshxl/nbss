@@ -59,16 +59,16 @@ Personnel categories: security guards, security supervisors, gunmen, bouncers, a
 - Email: ${site.email}
 - Office hours: ${hours}
 - Deployment and supervision desk: 24 × 7
-- Enquiry form (no account needed): ${baseUrl}/contact#enquiry
+- Enquiry form (no account needed): [${baseUrl}/contact#enquiry](${baseUrl}/contact#enquiry)
 
 ## Pages
-- ${baseUrl}/: overview
-- ${baseUrl}/about: the company, its vision and mission
-- ${baseUrl}/services: the nine service categories
-- ${baseUrl}/training: what a guard completes before first duty
-- ${baseUrl}/careers: current openings and how to apply
-- ${baseUrl}/gallery: photographs of operations and training
-- ${baseUrl}/contact: phone, address and enquiry form
+- [Home](${baseUrl}/): overview
+- [About](${baseUrl}/about): the company, its vision and mission
+- [Services](${baseUrl}/services): the nine service categories
+- [Training](${baseUrl}/training): what a guard completes before first duty
+- [Careers](${baseUrl}/careers): current openings and how to apply
+- [Gallery](${baseUrl}/gallery): photographs of operations and training
+- [Contact](${baseUrl}/contact): phone, address and enquiry form
 
 ## Frequently asked questions
 ${faqs.map(({ q, a }) => `### ${q}\n${a}`).join("\n\n")}
