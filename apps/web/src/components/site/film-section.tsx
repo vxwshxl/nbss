@@ -15,10 +15,14 @@ import { useEffect, useRef, useState } from "react";
  *
  * Full screen goes to the video element where the browser allows it (the native player, with
  * its own controls) and falls back to iOS Safari's webkitEnterFullscreen.
+ *
+ * Nothing of the film loads until it is within a screen of view: fetching even its metadata
+ * at page load set the GPU decoding a frame, which held back the first paint of the hero.
  */
 export function FilmSection() {
   const video = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
+  const [near, setNear] = useState(false);
   const userMuted = useRef(false);
 
   // Plays while on screen (with sound if allowed), pauses when scrolled away.
@@ -56,8 +60,18 @@ export function FilmSection() {
       { threshold: 0.5 },
     );
     io.observe(v);
+    const soon = new IntersectionObserver(
+      ([e]) => {
+        if (!e?.isIntersecting) return;
+        setNear(true);
+        soon.disconnect();
+      },
+      { rootMargin: "100% 0px" },
+    );
+    soon.observe(v);
     return () => {
       io.disconnect();
+      soon.disconnect();
       for (const e of ["pointerdown", "keydown", "touchend"]) removeEventListener(e, unmuteOnFirstTap);
     };
   }, []);
@@ -94,8 +108,8 @@ export function FilmSection() {
           muted
           playsInline
           loop
-          preload="metadata"
-          poster="/img/nbss/parade-night.webp"
+          preload={near ? "metadata" : "none"}
+          poster={near ? "/img/nbss/parade-night.webp" : undefined}
           onClick={toggle}
           className="block aspect-video w-full cursor-pointer"
           aria-label="NBSS guards on parade"

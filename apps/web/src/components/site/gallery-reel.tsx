@@ -1,14 +1,10 @@
 "use client";
 
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Photo } from "@/content/gallery";
+import { useScrollKit } from "@/lib/scroll-kit";
 import { cn } from "@/lib/utils";
-
-gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 
 /**
@@ -24,17 +20,16 @@ export function GalleryReel({ photos }: { photos: Photo[] }) {
   const half = Math.ceil(pool.length / 2);
   const rows = [pool.slice(0, half), pool.slice(half).length ? pool.slice(half) : pool.slice(0, half)];
 
-  useGSAP(
-    () => {
-      gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+  useScrollKit(({ gsap }) => {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
         gsap.utils.toArray<HTMLElement>("[data-row]").forEach((row, i) => {
           gsap.fromTo(row, { xPercent: i ? -18 : 0 }, { xPercent: i ? 0 : -18, ease: "none", scrollTrigger: { trigger: root.current, start: "top bottom", end: "bottom top", scrub: 0.8 } });
         });
         gsap.from("[data-tile]", { y: 60, opacity: 0, scale: 0.94, duration: 0.9, ease: "power3.out", stagger: 0.05, scrollTrigger: { trigger: root.current, start: "top 80%" } });
-      });
-    },
-    { scope: root },
-  );
+    });
+    return () => mm.revert();
+  }, root);
 
   return (
     <section ref={root} aria-labelledby="gallery-title" className="overflow-hidden bg-subtle py-24 sm:py-32">

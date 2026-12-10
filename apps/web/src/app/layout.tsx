@@ -3,7 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { PageTracker } from "@/components/page-tracker";
 import { SuppressExtensionWarnings } from "@/components/suppress-extension-warnings";
 import { ThemeProvider } from "@/components/theme-provider";
-import { Toaster } from "@/components/ui/sonner";
+import { LazyToaster } from "@/components/lazy-toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { site } from "@/content/site";
 import { baseUrl, canonical } from "@/lib/seo";
@@ -89,10 +89,6 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // The page is laid out for the screen it is on, so it never needs zooming. Without
-  // this, iOS zooms in whenever a field with text under 16px is tapped and leaves the
-  // page zoomed after; Android lets a pinch push the layout around.
-  maximumScale: 1,
   // Shrinks the layout viewport (and `dvh`) when the on-screen keyboard opens,
   // so a centred dialog repositions above the keyboard instead of hiding behind
   // it. That matters most on the one screen that is always used on a phone: a
@@ -145,7 +141,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             {/* Top-centre rather than a corner: on a phone at a gate the
                 bottom of the screen is under a thumb and the corners are where
                 the OS puts its own chrome. */}
-            <Toaster />
+            <LazyToaster />
           </TooltipProvider>
         </ThemeProvider>
       </body>

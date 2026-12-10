@@ -1,12 +1,9 @@
 "use client";
 
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Image from "next/image";
 import { useRef } from "react";
+import { useScrollKit } from "@/lib/scroll-kit";
 
-gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 // The stages every contract goes through. Generic process, no invented clients or figures.
 const stages = [
@@ -61,8 +58,7 @@ const stages = [
 export function SiteJourney() {
   const root = useRef<HTMLElement>(null);
 
-  useGSAP(
-    () => {
+  useScrollKit(({ gsap }) => {
       const q = gsap.utils.selector(root);
       const track = q("[data-track]")[0] as HTMLElement | undefined;
       if (!track) return;
@@ -94,9 +90,8 @@ export function SiteJourney() {
           gsap.fromTo(stage.querySelector("[data-photo]"), { xPercent: -12 }, { xPercent: 12, ease: "none", scrollTrigger: { trigger: stage, containerAnimation: slide, start: "left right", end: "right left", scrub: true } });
         });
       });
-    },
-    { scope: root },
-  );
+      return () => mm.revert();
+  }, root);
 
   return (
     // The pinned section fills the tallest screen (lvh) so no white shows below it when a phone's

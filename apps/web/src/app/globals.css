@@ -754,6 +754,24 @@
 }
 .animate-rise { animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
 
+/* The home hero's entrance: a slide up into place, no fade, so everything in it (the
+ * camera photo is the page's largest paint) is visible from the first frame. `--d` delays,
+ * `--y` is the distance, `--dur` the length. `backwards` holds the start during the delay
+ * and lets go after, so the scroll timeline that takes over later owns the transform. */
+@keyframes hero-in {
+  from { transform: translateY(var(--y, 28px)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-in { animation: hero-in var(--dur, 1s) cubic-bezier(0.22, 1, 0.36, 1) var(--d, 0ms) backwards; }
+}
+/* The hero's idle loops (radar sweep, map blips, REC dots) hold still until the visitor first
+ * moves, touches, scrolls or types (lib/scroll-kit sets data-input): a page that is still
+ * moving has not finished loading, as far as a load test is concerned. */
+html:not([data-input]) .hero-idle { animation-play-state: paused !important; }
+/* The parade photo inside the N, B, S, S that drop in on scroll: 160 KB nobody sees before the
+ * page moves, so it is fetched on the first input instead of competing with the hero photo. */
+html[data-input] .hero-letter { background-image: url(/img/nbss/parade-ranks.webp); }
+
 /* ---------------------------------------------------------------------------
  * Reduced motion. Not "no animation" — fewer and gentler ones. Fades and colour
  * changes stay, because they are what explains that something appeared, moved

@@ -1,15 +1,12 @@
 "use client";
 
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ArrowDown, ArrowRight } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRef } from "react";
 
 import { BOOK_HREF, site } from "@/content/site";
-
-gsap.registerPlugin(ScrollTrigger, useGSAP);
+import { useScrollKit } from "@/lib/scroll-kit";
 
 
 /**
@@ -23,16 +20,13 @@ gsap.registerPlugin(ScrollTrigger, useGSAP);
 export function Hero() {
   const root = useRef<HTMLElement>(null);
 
-  useGSAP(
-    () => {
+  // The entrance is CSS (`hero-in` in globals.css): slides only, so the headline and the camera
+  // photo (the page's largest paint) are on screen from the first frame and never wait for
+  // script. The scroll timeline below is set up on the visitor's first input (lib/scroll-kit):
+  // nothing it drives moves before the page does.
+  useScrollKit(({ gsap }) => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from("[data-intro]", { y: 28, opacity: 0, duration: 1, ease: "power3.out", stagger: 0.08, delay: 0.15 });
-        // Slide only: an opacity tween here would hand the scroll timeline below a starting
-        // opacity of 0, and the wall would stay invisible at the top of the page.
-        gsap.from("[data-build]", { y: 60, duration: 1.4, ease: "power3.out", delay: 0.2 });
-        gsap.from("[data-strip] > *", { opacity: 0, y: 12, duration: 0.8, delay: 0.9, ease: "power2.out" });
-        gsap.from("[data-cam]", { opacity: 0, y: 16, duration: 0.7, delay: 0.5, stagger: 0.12, ease: "power3.out" });
 
         // The shift clock: 06:00 at rest, into the night as the page scrolls.
         const clock = { m: 6 * 60 };
@@ -45,8 +39,6 @@ export function Hero() {
           if (label) label.textContent = h >= 18 || h < 6 ? "Night shift" : "Day shift";
         };
         show();
-
-        gsap.to("[data-radar]", { rotate: 360, duration: 9, ease: "none", repeat: -1 });
 
         const tl = gsap.timeline({
           defaults: { ease: "none" },
@@ -69,9 +61,8 @@ export function Hero() {
           .fromTo("[data-mark-bar]", { scaleX: 0 }, { scaleX: 1, duration: 0.12 }, 0.76)
           .to("[data-mark-sub]", { opacity: 1, y: 0, duration: 0.15 }, 0.8);
       });
-    },
-    { scope: root },
-  );
+      return () => mm.revert();
+  }, root);
 
   return (
     <section ref={root} data-hero aria-label="Introduction" className="relative h-[240svh] motion-reduce:h-svh">
@@ -91,30 +82,30 @@ export function Hero() {
           </svg>
           <div
             data-radar
-            className="absolute top-[38%] left-1/2 size-[170vmax] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[conic-gradient(from_0deg,rgb(16_185_129/0.14),rgb(16_185_129/0)_14%,transparent_100%)]"
+            className="hero-idle absolute motion-safe:animate-[spin_9s_linear_infinite] top-[38%] left-1/2 size-[170vmax] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[conic-gradient(from_0deg,rgb(16_185_129/0.14),rgb(16_185_129/0)_14%,transparent_100%)]"
           />
           {/* Posts on the map: small blips the sweep passes over. */}
           {[
             [18, 30], [76, 22], [64, 58], [28, 64], [86, 48], [44, 18],
           ].map(([x, y], i) => (
-            <span key={i} className="absolute size-2 rounded-full bg-emerald-500/60 shadow-[0_0_0_6px_rgb(16_185_129/0.12)]" style={{ left: `${x}%`, top: `${y}%`, animation: `hero-blip 3s ${i * 0.5}s ease-in-out infinite` }} />
+            <span key={i} className="hero-idle absolute size-2 rounded-full bg-emerald-500/60 shadow-[0_0_0_6px_rgb(16_185_129/0.12)]" style={{ left: `${x}%`, top: `${y}%`, animation: `hero-blip 3s ${i * 0.5}s ease-in-out infinite` }} />
           ))}
         </div>
         <div aria-hidden className="absolute inset-0 bg-[radial-gradient(90%_60%_at_50%_30%,rgb(255_255_255/0.55),transparent_65%)]" />
 
         <div className="relative z-20 mx-auto flex h-full max-w-[1360px] flex-col gap-6 px-4 pt-[max(108px,13svh)] pb-4 sm:px-8 md:pb-16 lg:flex-row lg:items-center lg:gap-12 lg:pt-[max(104px,12svh)] lg:pb-16 [@media(max-height:760px)]:pb-4">
           <div data-copy className="flex flex-col items-center text-center lg:w-[46%] lg:shrink-0 lg:items-start lg:text-left">
-            <p data-intro className="text-sm font-semibold text-primary-ink sm:text-base">
+            <p data-intro className="hero-in [--d:150ms] text-sm font-semibold text-primary-ink sm:text-base">
               {site.name} · {site.address.city}
             </p>
-            <h1 data-intro className="display-hero mt-5 text-[clamp(2.6rem,6.6vw,6rem)] text-ink/90 lg:text-[clamp(3rem,4.9vw,5.5rem)]">
+            <h1 data-intro className="hero-in [--d:230ms] display-hero mt-5 text-[clamp(2.6rem,6.6vw,6rem)] text-ink/90 lg:text-[clamp(3rem,4.9vw,5.5rem)]">
               Your Safety, Our Responsibility
             </h1>
-            <p data-intro className="mt-4 max-w-2xl text-[clamp(1rem,1.6vw,1.25rem)] text-ink/65 lg:max-w-xl">
+            <p data-intro className="hero-in [--d:310ms] mt-4 max-w-2xl text-[clamp(1rem,1.6vw,1.25rem)] text-ink/65 lg:max-w-xl">
               Trained, uniformed and police-verified guards for offices, hospitals, banks, schools, industry and events{" "}
               <span className="text-ink/90">across Assam,</span> with the <span className="font-semibold text-primary-ink">Bodoland Territorial Region</span> at our heart.
             </p>
-            <div data-intro className="mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+            <div data-intro className="hero-in [--d:390ms] mt-7 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
               <Link
                 href={BOOK_HREF}
                 className="group inline-flex h-11 items-center gap-2 rounded-full bg-ink pr-4 pl-5 text-sm font-medium text-ink-fg transition-transform duration-[120ms] ease-quick hover:scale-[1.03] active:scale-[0.98]"
@@ -130,7 +121,7 @@ export function Hero() {
               </Link>
             </div>
             {/* The app, for guards, the office and clients. */}
-            <div data-intro className="mt-4 flex flex-wrap items-center justify-center gap-2.5 lg:justify-start">
+            <div data-intro className="hero-in [--d:470ms] mt-4 flex flex-wrap items-center justify-center gap-2.5 lg:justify-start">
               <Link
                 href="/android"
                 className="inline-flex h-11 items-center gap-2.5 rounded-xl bg-ink px-3.5 text-ink-fg transition-transform duration-[120ms] ease-quick hover:scale-[1.03] active:scale-[0.98]"
@@ -157,7 +148,7 @@ export function Hero() {
 
           {/* What is left of the screen, as a size container: the wall below scales to fit
               it whole, so neither photo is ever cropped, faded or run off the edge. */}
-          <div className="flex min-h-0 flex-1 items-center justify-center self-stretch [container-type:size] lg:justify-end">
+          <div className="hero-in flex min-h-0 flex-1 items-center justify-center self-stretch [--d:200ms] [--dur:1.4s] [--y:60px] [container-type:size] lg:justify-end">
             <CameraWall />
           </div>
         </div>
@@ -167,10 +158,10 @@ export function Hero() {
           aria-hidden
           className="absolute inset-x-0 bottom-0 z-20 h-3 bg-[repeating-linear-gradient(90deg,rgb(6_17_13/0.35)_0_1px,transparent_1px_12px),repeating-linear-gradient(90deg,rgb(6_17_13/0.55)_0_1px,transparent_1px_96px)] opacity-70 [mask-image:linear-gradient(to_top,black,black_50%,transparent)]"
         />
-        <div data-strip className="absolute inset-x-0 bottom-3 z-20 hidden items-end justify-between pr-28 pb-5 pl-8 text-[13px] font-medium text-ink/70 md:flex [@media(max-height:760px)]:hidden">
+        <div data-strip className="hero-in absolute [--d:900ms] [--y:12px] inset-x-0 bottom-3 z-20 hidden items-end justify-between pr-28 pb-5 pl-8 text-[13px] font-medium text-ink/70 md:flex [@media(max-height:760px)]:hidden">
           <p>Schools · Hospitals · Government offices · Banks · Industry · Events</p>
           <p className="inline-flex items-center gap-2">
-            Scroll <ArrowDown className="size-3.5 animate-bounce" aria-hidden />
+            Scroll <ArrowDown className="hero-idle size-3.5 animate-bounce" aria-hidden />
           </p>
         </div>
 
@@ -182,9 +173,8 @@ export function Hero() {
                 <span
                   key={i}
                   data-letter
-                  className="text-photo inline-block [filter:contrast(1.2)_saturate(1.15)_drop-shadow(0_10px_24px_rgb(6_17_13/0.35))]"
+                  className="hero-letter text-photo inline-block [filter:contrast(1.2)_saturate(1.15)_drop-shadow(0_10px_24px_rgb(6_17_13/0.35))]"
                   style={{
-                    backgroundImage: "url(/img/nbss/parade-ranks.webp)",
                     backgroundSize: "340% auto",
                     backgroundPosition: `${12 + i * 26}% 40%`,
                   }}
@@ -235,9 +225,10 @@ function CameraWall() {
         width={1280}
         height={571}
         label="CAM 01 · Stadium duty"
+        sizes="(min-width: 1024px) 760px, 85vw"
         priority
       />
-      <Feed src="/img/nbss/cam-event.webp" width={720} height={968} label="CAM 02 · Building post" />
+      <Feed src="/img/nbss/cam-event.webp" width={720} height={968} label="CAM 02 · Building post" sizes="(min-width: 1024px) 280px, 32vw" />
 
       <div
         data-cam
@@ -245,7 +236,7 @@ function CameraWall() {
       >
         <div className="flex items-center justify-between text-[max(9px,calc(var(--w)*0.018))] tracking-wide text-white/60 uppercase">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-[0.7em] animate-pulse rounded-full bg-red-500" /> Live
+            <span className="hero-idle size-[0.7em] animate-pulse rounded-full bg-red-500" /> Live
           </span>
           <span>2 cams</span>
         </div>
@@ -276,6 +267,7 @@ function Feed({
   height,
   label,
   className,
+  sizes,
   priority = false,
 }: {
   src: string;
@@ -283,6 +275,9 @@ function Feed({
   height: number;
   label: string;
   className?: string;
+  /** How wide the feed shows, so a phone gets a phone-sized file. */
+  sizes: string;
+  /** The page's largest paint: fetched first, never lazy. */
   priority?: boolean;
 }) {
   return (
@@ -290,17 +285,18 @@ function Feed({
       data-cam
       className={`relative overflow-hidden rounded-[calc(var(--w)*0.03)] bg-ink shadow-[0_24px_60px_-28px_rgb(6_17_13/0.6)] ring-1 ring-white/60 ${className ?? ""}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src={src}
         alt=""
         width={width}
         height={height}
-        fetchPriority={priority ? "high" : undefined}
+        sizes={sizes}
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : "auto"}
         className="size-full object-cover"
       />
       <span className="absolute top-[calc(var(--w)*0.02)] left-[calc(var(--w)*0.02)] inline-flex items-center gap-1.5 rounded-full bg-black/45 px-[0.8em] py-[0.35em] font-mono text-[max(8px,calc(var(--w)*0.016))] text-white backdrop-blur-sm">
-        <span className="size-[0.6em] animate-pulse rounded-full bg-red-500" />
+        <span className="hero-idle size-[0.6em] animate-pulse rounded-full bg-red-500" />
         {label}
       </span>
     </div>

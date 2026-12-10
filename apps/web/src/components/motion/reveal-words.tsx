@@ -1,16 +1,15 @@
 "use client";
 
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useRef } from "react";
+import { useScrollKit } from "@/lib/scroll-kit";
 import { cn } from "@/lib/utils";
-
-gsap.registerPlugin(ScrollTrigger, useGSAP);
 
 /**
  * Words brighten one by one as the block scrolls through the viewport. Segments marked
  * `strong` start brighter, so the sentence reads before the reveal finishes.
+ *
+ * The words are dimmed only once the visitor first scrolls or touches the page (lib/scroll-kit),
+ * so the text is fully legible before then and without script.
  */
 export function RevealWords({
   segments,
@@ -25,8 +24,7 @@ export function RevealWords({
 }) {
   const ref = useRef<HTMLElement>(null);
 
-  useGSAP(
-    () => {
+  useScrollKit(({ gsap }) => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         gsap.fromTo(
@@ -40,9 +38,8 @@ export function RevealWords({
           },
         );
       });
-    },
-    { scope: ref },
-  );
+      return () => mm.revert();
+  }, ref);
 
   return (
     <Tag ref={ref as never} className={cn(className)}>

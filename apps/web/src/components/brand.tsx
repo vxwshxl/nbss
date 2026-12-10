@@ -28,7 +28,9 @@ export function Mark({
 }) {
   return (
     <Image
-      src="/logo/nbss-256.webp"
+      // The smallest file that stays sharp on a 3x screen: the 256 one is four times the bytes
+      // of the 96 one at the 30px the header shows.
+      src={size <= 32 ? "/logo/nbss-96.webp" : size <= 44 ? "/logo/nbss-128.webp" : "/logo/nbss-256.webp"}
       alt=""
       width={size}
       height={size}

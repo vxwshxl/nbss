@@ -190,7 +190,7 @@ export function Gallery({ period, at, today }: { period: Period; at: string; tod
     <div className="crm-ground min-h-dvh">
       <header className="sticky top-0 z-30 border-b-2 border-border bg-elevated/90 backdrop-blur">
         <div className="mx-auto flex h-[84px] max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
-          <Link href="/" aria-label="NBSS home">
+          <Link href="/">
             <BrandLockup size="xs" priority />
           </Link>
           {/* The main site's header button, so the two headers read as one. */}

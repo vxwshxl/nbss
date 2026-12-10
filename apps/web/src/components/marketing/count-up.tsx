@@ -1,10 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-
-gsap.registerPlugin(ScrollTrigger);
+import { loadScrollKit, onFirstInput } from "@/lib/scroll-kit";
 
 type Props = {
   to: number;
@@ -42,8 +39,14 @@ export function CountUp({ to, format = defaultFormat, duration = 1.6, className 
       return;
     }
 
-    const counter = { value: 0 };
-    const tween = gsap.to(counter, {
+    // Set up on the first input (lib/scroll-kit): until then the final figure stands.
+    let tween: gsap.core.Tween | undefined;
+    let dead = false;
+    const off = onFirstInput(() => {
+      void loadScrollKit().then(({ gsap }) => {
+        if (dead) return;
+        const counter = { value: 0 };
+        tween = gsap.to(counter, {
       value: to,
       duration,
       ease: "power2.out",
@@ -55,11 +58,15 @@ export function CountUp({ to, format = defaultFormat, duration = 1.6, className 
       // for anyone who lands further down the page.
       paused: false,
       immediateRender: false,
+        });
+      });
     });
 
     return () => {
-      tween.scrollTrigger?.kill();
-      tween.kill();
+      dead = true;
+      off();
+      tween?.scrollTrigger?.kill();
+      tween?.kill();
     };
   }, [to, duration, format]);
 

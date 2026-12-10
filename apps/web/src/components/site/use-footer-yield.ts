@@ -32,7 +32,8 @@ export function useFooterYield(ref: RefObject<HTMLElement | null>, active = true
       if (!frame) frame = requestAnimationFrame(update);
     };
 
-    update();
+    // No measuring at mount: the page is still loading, and the footer is a full page away.
+    // The first scroll or resize places the element.
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     return () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LazyMotion, m } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -9,7 +9,6 @@ import { BrandLockup } from "@/components/brand";
 import { useFooterYield } from "@/components/site/use-footer-yield";
 import { site } from "@/content/site";
 import { nav, type NavEntry } from "@/content/site-nav";
-import { supabaseBrowser } from "@/lib/supabase/browser";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,12 +28,17 @@ export function SiteHeader() {
   const ref = useRef<HTMLElement>(null);
   useFooterYield(ref, !mobile);
 
+  // Frosted once the page has moved 16px: watched with an observer on a marker at the top of
+  // the page rather than by reading the scroll position, which would lay the page out while
+  // it is still loading.
+  const sentinel = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 16);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [pathname]);
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setScrolled(!e?.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     if (!mobile) return;
@@ -49,6 +53,8 @@ export function SiteHeader() {
 
 
   return (
+    <LazyMotion features={motionFeatures}>
+    <div ref={sentinel} aria-hidden className="pointer-events-none absolute top-0 left-0 h-4 w-px" />
     <header
       ref={ref}
       className="print-hide-fixed fixed inset-x-0 top-0 z-50 text-ink"
@@ -56,14 +62,14 @@ export function SiteHeader() {
       {/* The bar's surfaces fade instead of switching: frosted once the page moves, solid (to
           match the menu panel) while the menu is open. Same timing as the panel, so opening and
           closing read as one motion. */}
-      <motion.div
+      <m.div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[84px] bg-subtle/85 shadow-e0 backdrop-blur-xl"
         initial={false}
         animate={{ opacity: scrolled && !mobile ? 1 : 0 }}
         transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
       />
-      <motion.div
+      <m.div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[84px] bg-subtle"
         initial={false}
@@ -71,8 +77,8 @@ export function SiteHeader() {
         transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
       />
       <div className="relative mx-auto flex h-[84px] max-w-[1440px] items-center justify-between gap-6 px-4 sm:px-8">
-        <Link href="/" aria-label={`${site.shortName} home`} className="text-ink">
-          <BrandLockup size="xs" priority />
+        <Link href="/" className="text-ink">
+          <BrandLockup size="xs" />
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-1 lg:flex" onMouseLeave={() => setOpen(null)}>
@@ -102,9 +108,9 @@ export function SiteHeader() {
             onClick={() => setMobile((v) => !v)}
           >
             <AnimatePresence mode="wait" initial={false}>
-              <motion.span key={mobile ? "x" : "m"} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.18 }}>
+              <m.span key={mobile ? "x" : "m"} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.18 }}>
                 {mobile ? <X className="size-5" /> : <Menu className="size-5" />}
-              </motion.span>
+              </m.span>
             </AnimatePresence>
           </button>
         </div>
@@ -112,7 +118,7 @@ export function SiteHeader() {
 
       <AnimatePresence>
         {mobile && (
-          <motion.div
+          <m.div
             id="mobile-nav"
             key="mobile-nav"
             initial={{ opacity: 0, y: -10 }}
@@ -121,17 +127,17 @@ export function SiteHeader() {
             className="relative h-[calc(100dvh-84px)] overflow-y-auto overscroll-contain bg-subtle px-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] lg:hidden"
             data-lenis-prevent
           >
-            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.2 } }} className="py-4 text-[13px] text-ink/60">
+            <m.p initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { delay: 0.2 } }} className="py-4 text-[13px] text-ink/60">
               {site.name}
-            </motion.p>
-            <motion.ul
+            </m.p>
+            <m.ul
               className="divide-y divide-border border-t border-border"
               initial="hidden"
               animate="show"
               variants={{ hidden: {}, show: { transition: { staggerChildren: 0.06, delayChildren: 0.15 } } }}
             >
               {nav.map((entry) => (
-                <motion.li
+                <m.li
                   key={entry.label}
                   className="py-2"
                   variants={{ hidden: { opacity: 0, y: 24 }, show: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.05, 0.7, 0.1, 1] } } }}
@@ -151,20 +157,24 @@ export function SiteHeader() {
                       ))}
                     </ul>
                   )}
-                </motion.li>
+                </m.li>
               ))}
-            </motion.ul>
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.45 } }} className="mt-8">
+            </m.ul>
+            <m.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.45 } }} className="mt-8">
               <Link href={cta.href} onClick={() => setMobile(false)} className="flex h-12 items-center justify-center rounded-full bg-ink text-[15px] font-medium text-ink-fg">
                 {cta.label}
               </Link>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         )}
       </AnimatePresence>
     </header>
+    </LazyMotion>
   );
 }
+
+/** Framer Motion's engine, fetched after the page is up (lib/motion-features). */
+const motionFeatures = () => import("@/lib/motion-features").then((mod) => mod.default);
 
 function NavItem({ entry, active, open, setOpen }: { entry: NavEntry; active: boolean; open: boolean; setOpen: (v: string | null) => void }) {
   const link = cn(
@@ -205,7 +215,13 @@ function NavItem({ entry, active, open, setOpen }: { entry: NavEntry; active: bo
   );
 }
 
-/** Whether this browser has a session: null while unknown (the server render), then true or false. */
+/**
+ * Whether this browser has a session: null while unknown (the server render), then true or false.
+ *
+ * The session lives in the auth cookie, so a browser without one is signed out and the Supabase
+ * client (a quarter of the page's script) is never loaded for it. With a cookie, the client
+ * confirms the session is still good and follows sign-in and sign-out.
+ */
 function useSignedIn() {
   const hint = useSyncExternalStore(
     noop,
@@ -214,11 +230,21 @@ function useSignedIn() {
   );
   const [session, setSession] = useState<boolean | null>(null);
   useEffect(() => {
-    const supabase = supabaseBrowser();
-    void supabase.auth.getSession().then(({ data }) => setSession(!!data.session));
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(!!s));
-    return () => data.subscription.unsubscribe();
-  }, []);
+    if (!hint) return;
+    let dead = false;
+    let stop: (() => void) | undefined;
+    void import("@/lib/supabase/browser").then(({ supabaseBrowser }) => {
+      if (dead) return;
+      const supabase = supabaseBrowser();
+      void supabase.auth.getSession().then(({ data }) => !dead && setSession(!!data.session));
+      const { data } = supabase.auth.onAuthStateChange((_e, s) => !dead && setSession(!!s));
+      stop = () => data.subscription.unsubscribe();
+    });
+    return () => {
+      dead = true;
+      stop?.();
+    };
+  }, [hint]);
   return session ?? hint;
 }
 
