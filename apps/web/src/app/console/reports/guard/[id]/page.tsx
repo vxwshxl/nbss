@@ -49,7 +49,15 @@ export default async function GuardAttendancePage({
   const { data: guard } = await supabase.from("profiles").select("id, full_name, employee_code, role").eq("id", id).maybeSingle();
   if (!guard) notFound();
 
-  const [shifts, att] = await Promise.all([
+  const posting = supabase
+    .from("site_postings")
+    .select("sites(name)")
+    .eq("guard_id", id)
+    .eq("active", true)
+    .is("dates", null)
+    .maybeSingle();
+
+  const [shifts, att, post] = await Promise.all([
     supabase
       .from("shifts")
       .select("id, starts_at, ends_at, status, shift_type, replaced_by_shift, replaces_shift, notes, sites(name)")
@@ -65,7 +73,9 @@ export default async function GuardAttendancePage({
       .gte("check_in_at", start)
       .lt("check_in_at", end)
       .order("check_in_at"),
+    posting,
   ]);
+  const siteName = one(post.data?.sites as unknown as { name: string } | null)?.name ?? null;
 
   const now = nowMs();
   // A duty can be worked in more than one session (out for lunch and back): all of them.
@@ -159,7 +169,13 @@ export default async function GuardAttendancePage({
         eyebrow="Attendance"
         title={guard.full_name}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {siteName && (
+              <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm">
+                <span className="mr-2 text-[11px] font-bold tracking-widest text-sky-700 uppercase">Site</span>
+                <span className="font-semibold">{siteName}</span>
+              </span>
+            )}
             <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm">
               <span className="mr-2 text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Code</span>
               <span className="font-mono font-bold">{guard.employee_code}</span>
