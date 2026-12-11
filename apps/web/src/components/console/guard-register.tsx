@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { CalendarDays, List } from "lucide-react";
 
 import { DataTable, type Column } from "@/components/ui/data-table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { StatusPill } from "@/components/ui/status-pill";
 import { PeriodBar } from "@/components/console/period-bar";
 import { Legend, OUTCOME, RANK } from "@/components/console/attendance-key";
@@ -149,6 +150,7 @@ const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) 
  * one duty shows the worst of them, but never Absent when the guard came that day.
  */
 function RegisterCalendar({ from, to, today, rows }: { from: string; to: string; today: string; rows: RegisterRow[] }) {
+  const [selected, setSelected] = useState<{ day: string; list: RegisterRow[] } | null>(null);
   const byDay = new Map<string, RegisterRow[]>();
   for (const r of rows) byDay.set(r.date, [...(byDay.get(r.date) ?? []), r]);
   const inPeriod = (d: string) => d >= from && d <= to;
@@ -193,18 +195,19 @@ function RegisterCalendar({ from, to, today, rows }: { from: string; to: string;
                 <span key={`lead-${i}`} />
               ))}
               {days.map((d) => (
-                <DayTile key={d} day={d} today={d === today} outside={!inPeriod(d)} list={inPeriod(d) ? (byDay.get(d) ?? []) : []} />
+                <DayTile key={d} day={d} today={d === today} outside={!inPeriod(d)} list={inPeriod(d) ? (byDay.get(d) ?? []) : []} onSelect={setSelected} />
               ))}
             </div>
           </section>
         );
       })}
       <Legend />
+      <DayDetail selected={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }
 
-function DayTile({ day, today, outside, list }: { day: string; today: boolean; outside: boolean; list: RegisterRow[] }) {
+function DayTile({ day, today, outside, list, onSelect }: { day: string; today: boolean; outside: boolean; list: RegisterRow[]; onSelect: (sel: { day: string; list: RegisterRow[] }) => void }) {
   const attended = list.filter((r) => CAME.includes(outcomeOf(r)));
   const pool = attended.length ? attended : list;
   const worst = pool.length ? RANK.find((o) => pool.some((r) => outcomeOf(r) === o))! : null;
@@ -213,15 +216,19 @@ function DayTile({ day, today, outside, list }: { day: string; today: boolean; o
   const lastOut = attended.at(-1)?.checkOut ?? null;
   const minutes = list.reduce((n, r) => n + (r.workedMinutes ?? 0), 0);
   const duty = list[0] && list[0].shift !== OFF_ROSTER ? list[0].shift : null;
-  const detail = list.map((r) => `${r.site}: ${OUTCOME[outcomeOf(r)].label}${r.checkIn ? ` · in ${r.checkIn}` : ""}${r.checkOut ? ` · out ${r.checkOut}` : ""}${r.note ? ` · ${r.note}` : ""}`);
+  const clickable = list.length > 0;
 
   return (
     <div
-      title={detail.join("\n") || undefined}
+      role={clickable ? "button" : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onClick={clickable ? () => onSelect({ day, list }) : undefined}
+      onKeyDown={clickable ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect({ day, list }); } } : undefined}
       className={cn(
         "flex min-h-14 flex-col rounded-xl border p-1.5 sm:min-h-28 sm:p-2.5",
         outside ? "border-transparent bg-muted/20 opacity-50" : worst ? (TINT[worst] ?? "border-app-line-soft bg-card") : "border-app-line-soft bg-muted/30",
         today && "ring-2 ring-emerald-500 ring-offset-1 ring-offset-card",
+        clickable && "cursor-pointer transition-shadow hover:shadow-md",
       )}
     >
       <div className="flex items-start justify-between gap-1">
@@ -244,5 +251,73 @@ function DayTile({ day, today, outside, list }: { day: string; today: boolean; o
         </div>
       )}
     </div>
+  );
+}
+
+function DayDetail({ selected, onClose }: { selected: { day: string; list: RegisterRow[] } | null; onClose: () => void }) {
+  if (!selected) return null;
+  const { day, list } = selected;
+  const label = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const totalMinutes = list.reduce((n, r) => n + (r.workedMinutes ?? 0), 0);
+  const totalOvertime = list.reduce((n, r) => n + (r.overtimeMinutes ?? 0), 0);
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{label}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          {list.map((r) => {
+            const outcome = outcomeOf(r);
+            return (
+              <div key={r.key} className={cn("rounded-2xl border p-3", TINT[outcome] ?? "border-app-line-soft bg-muted/30")}>
+                <div className="mb-2 flex items-center gap-2">
+                  <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold", OUTCOME[outcome].cell)}>{OUTCOME[outcome].letter}</span>
+                  <StatusPill status={r.status === "not_arrived" ? "absent" : r.status === "on_duty" ? "on_duty" : r.status} label={LABEL[r.status]} />
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                  <dt className="text-muted-foreground">Site</dt>
+                  <dd className="font-semibold">{r.site}</dd>
+                  <dt className="text-muted-foreground">Duty</dt>
+                  <dd className="tabular-nums">{r.shift}</dd>
+                  <dt className="text-muted-foreground">Check-in</dt>
+                  <dd className="tabular-nums">{r.checkIn ?? "—"}</dd>
+                  <dt className="text-muted-foreground">Check-out</dt>
+                  <dd className="tabular-nums">{r.checkOut ?? "—"}</dd>
+                  {r.workedMinutes != null && r.workedMinutes > 0 && (
+                    <>
+                      <dt className="text-muted-foreground">Hours</dt>
+                      <dd className="font-semibold text-sky-700 tabular-nums">{duration(r.workedMinutes)}</dd>
+                    </>
+                  )}
+                  {r.overtimeMinutes != null && r.overtimeMinutes > 0 && (
+                    <>
+                      <dt className="text-muted-foreground">Overtime</dt>
+                      <dd className="font-semibold text-amber-700 tabular-nums">{duration(r.overtimeMinutes)}</dd>
+                    </>
+                  )}
+                  {r.note && (
+                    <>
+                      <dt className="text-muted-foreground">Note</dt>
+                      <dd className="text-muted-foreground">{r.note}</dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            );
+          })}
+          {list.length > 1 && (
+            <div className="flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2 text-sm font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums">
+                {duration(totalMinutes)}
+                {totalOvertime > 0 && <span className="ml-2 text-amber-700">(+{duration(totalOvertime)} OT)</span>}
+              </span>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
