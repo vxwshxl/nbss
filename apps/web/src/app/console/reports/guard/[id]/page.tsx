@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarCheck, CalendarX2, Clock, Percent } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { shiftTypeLabel } from "@nbss/shared/shifts";
 
 import { GuardRegister, type RegisterRow } from "@/components/console/guard-register";
-import { PageHeader } from "@/components/console/page-header";
-import { StatCard } from "@/components/console/stat-card";
+import { PersonBanner, type PersonBannerData } from "@/components/console/person-banner";
+import { ROLE_LABEL } from "@/components/console/person-preview";
 import { requireRole } from "@/lib/auth";
+import { workerLabel } from "@/lib/people";
 import { istDate, istInstant } from "@/lib/roster";
 import { supabaseServer } from "@/lib/supabase/server";
 
@@ -46,7 +47,7 @@ export default async function GuardAttendancePage({
   const end = new Date(istInstant(to, "00:00").getTime() + 86_400_000).toISOString();
 
   const supabase = await supabaseServer();
-  const { data: guard } = await supabase.from("profiles").select("id, full_name, employee_code, role").eq("id", id).maybeSingle();
+  const { data: guard } = await supabase.from("profiles").select("id, full_name, employee_code, role, trade, phone").eq("id", id).maybeSingle();
   if (!guard) notFound();
 
   const posting = supabase
@@ -57,7 +58,14 @@ export default async function GuardAttendancePage({
     .is("dates", null)
     .maybeSingle();
 
-  const [shifts, att, post] = await Promise.all([
+  const onDutyCheck = supabase
+    .from("attendance")
+    .select("id")
+    .eq("guard_id", id)
+    .is("check_out_at", null)
+    .limit(1);
+
+  const [shifts, att, post, onDutyResult] = await Promise.all([
     supabase
       .from("shifts")
       .select("id, starts_at, ends_at, status, shift_type, replaced_by_shift, replaces_shift, notes, sites(name)")
@@ -74,8 +82,20 @@ export default async function GuardAttendancePage({
       .lt("check_in_at", end)
       .order("check_in_at"),
     posting,
+    onDutyCheck,
   ]);
   const siteName = one(post.data?.sites as unknown as { name: string } | null)?.name ?? null;
+  const isOnDuty = (onDutyResult.data?.length ?? 0) > 0;
+
+  const person: PersonBannerData = {
+    id: guard.id,
+    name: guard.full_name,
+    code: guard.employee_code,
+    role: workerLabel(guard.trade, guard.role) || ROLE_LABEL[guard.role as keyof typeof ROLE_LABEL] || guard.role,
+    phone: guard.phone,
+    site: siteName,
+    onDuty: isOnDuty,
+  };
 
   const now = nowMs();
   // A duty can be worked in more than one session (out for lunch and back): all of them.
@@ -165,30 +185,10 @@ export default async function GuardAttendancePage({
       <Link href="/console/reports" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Reports
       </Link>
-      <PageHeader
-        eyebrow="Attendance"
-        title={guard.full_name}
-        action={
-          <div className="flex flex-wrap gap-2">
-            {siteName && (
-              <span className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm">
-                <span className="mr-2 text-[11px] font-bold tracking-widest text-sky-700 uppercase">Site</span>
-                <span className="font-semibold">{siteName}</span>
-              </span>
-            )}
-            <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm">
-              <span className="mr-2 text-[11px] font-bold tracking-widest text-emerald-700 uppercase">Code</span>
-              <span className="font-mono font-bold">{guard.employee_code}</span>
-            </span>
-          </div>
-        }
+      <PersonBanner
+        person={person}
+        stats={{ present, late, absent, hours: (minutes / 60).toFixed(1), period: `${from} to ${to}` }}
       />
-      <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 max-lg:[&>:last-child:nth-child(odd)]:col-span-2">
-        <StatCard label="Present" value={String(present)} hint={`${late} late`} icon={CalendarCheck} tone="emerald" />
-        <StatCard label="Absent" value={String(absent)} hint="Rostered, no check-in" icon={CalendarX2} tone={absent ? "rose" : "slate"} />
-        <StatCard label="Hours" value={(minutes / 60).toFixed(1)} hint={`${from} to ${to}`} icon={Clock} tone="sky" />
-        <StatCard label="Attendance" value={rate === null ? "-" : `${rate}%`} hint={`${due.length} duties due`} icon={Percent} tone="violet" />
-      </div>
       <GuardRegister guardName={guard.full_name} from={from} to={to} today={today} rows={rows} />
     </div>
   );
