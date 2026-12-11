@@ -38,7 +38,7 @@ export async function ReportsView({ searchParams, siteId }: { searchParams: Prom
 
   const supabase = await supabaseServer();
   const [guards, sites, att, shifts, sos] = await Promise.all([
-    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, trade").eq("role", "guard").order("full_name")),
+    fetchAll(supabase.from("profiles").select("id, full_name, employee_code, trade, role").in("role", ["guard", "guard_reliever", "field_officer"]).order("full_name")),
     supabase.from("sites").select("id, name, district, guards_required").match(siteId ? { id: siteId } : {}).order("name"),
     // A page at a time: a month of a few hundred guards is thousands of rows.
     fetchAll(
@@ -80,7 +80,7 @@ export async function ReportsView({ searchParams, siteId }: { searchParams: Prom
         id: g.id,
         name: g.full_name,
         code: g.employee_code,
-        role: workerLabel(g.trade),
+        role: workerLabel(g.trade, g.role),
         days: new Set(mine.map((a) => dayOf(a.check_in_at))).size,
         shifts: mine.length,
         workedMinutes: mine.reduce((n, a) => n + (a.worked_minutes ?? 0), 0),
