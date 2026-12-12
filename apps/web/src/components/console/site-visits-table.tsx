@@ -57,7 +57,7 @@ export function SiteVisitsTable({ rows }: { rows: SiteVisitRow[] }) {
         </span>
       ),
       sortValue: (r) => r.guardName,
-      searchValue: (r) => `${r.guardName} ${r.guardCode} ${r.siteName}`,
+      searchValue: (r) => `${r.guardName} ${r.guardCode} ${ROLE_LABEL[r.guardRole] ?? r.guardRole} ${r.siteName} ${day(r.enteredAt)} ${clock(r.enteredAt)} ${r.exitedAt ? clock(r.exitedAt) : "Still inside"} ${r.exitedAt ? duration(r.enteredAt, r.exitedAt) : ""} ${r.pingsInside}`,
       printCell: (r) => `${r.guardName} (${r.guardCode})`,
     },
     {
@@ -133,7 +133,8 @@ export function SiteVisitsTable({ rows }: { rows: SiteVisitRow[] }) {
         data={rows}
         getRowKey={(r) => String(r.id)}
         printTitle="Site Visits"
-        searchPlaceholder="Search by name, code or site…"
+        previewTitle={(r) => `${r.guardName} at ${r.siteName}`}
+        searchPlaceholder="Search anything…"
         emptyMessage="No site visits recorded yet. Visits appear automatically when field staff enter a site's geofence."
         initialPageSize={25}
       />

@@ -127,8 +127,12 @@ begin
 
     -- ── site visit tracking for field duty ──
     if v_open.site_id is null then
+      -- Nearby sites: bounding box ~5 km (0.045°) pre-filter, then precise fence check
       for v_site in
-        select s.id from sites s where s.active and s.lat is not null
+        select s.id from sites s
+        where s.active and s.lat is not null
+          and s.lat between v_pt.lat - 0.045 and v_pt.lat + 0.045
+          and s.lng between v_pt.lng - 0.045 and v_pt.lng + 0.045
       loop
         select (site_fence_check(v_site.id, v_pt.lat, v_pt.lng)).inside into v_inside;
 
@@ -136,21 +140,27 @@ begin
         where guard_id = v_guard and site_id = v_site.id and exited_at is null;
 
         if v_inside and not found then
-          -- Entering a new site
           insert into site_visits (guard_id, attendance_id, site_id, entered_at, enter_lat, enter_lng)
           values (v_guard, v_open.id, v_site.id, v_at, v_pt.lat, v_pt.lng)
           on conflict (guard_id, site_id) where exited_at is null do nothing;
         elsif v_inside and found then
-          -- Still inside: bump the ping count
           update site_visits set pings_inside = pings_inside + 1
           where id = v_visit.id;
         elsif not v_inside and found then
-          -- Left the site
           update site_visits
           set exited_at = v_at, exit_lat = v_pt.lat, exit_lng = v_pt.lng
           where id = v_visit.id;
         end if;
       end loop;
+      -- Close any open visits for sites now far away (person moved out of bbox)
+      update site_visits set exited_at = v_at, exit_lat = v_pt.lat, exit_lng = v_pt.lng
+      where guard_id = v_guard and exited_at is null
+        and site_id not in (
+          select s.id from sites s
+          where s.active and s.lat is not null
+            and s.lat between v_pt.lat - 0.045 and v_pt.lat + 0.045
+            and s.lng between v_pt.lng - 0.045 and v_pt.lng + 0.045
+        );
     end if;
   end loop;
 
