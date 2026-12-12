@@ -8,6 +8,7 @@ import {
   CalendarRange,
   ClipboardList,
   FileSpreadsheet,
+  Footprints,
   Gauge,
   Inbox,
   KeyRound,
@@ -120,7 +121,7 @@ export const groups: NavGroup[] = [
       { href: "/console/live", label: "Live tracking", icon: Radar, roles: ["admin", "supervisor"] },
       { href: "/console/routes", label: "Route history", icon: Route, roles: ["admin", "supervisor"] },
       { href: "/console/sites", label: "Sites & geofences", icon: MapPinned, roles: ["admin", "supervisor"] },
-
+      { href: "/console/site-visits", label: "Site Visits", icon: Footprints, roles: ["admin", "field_officer"] },
     ],
   },
   {

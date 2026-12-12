@@ -1005,6 +1005,70 @@ export type Database = {
         };
         Relationships: [];
       };
+      site_visits: {
+        Row: {
+          id: number;
+          guard_id: string;
+          attendance_id: string;
+          site_id: string;
+          entered_at: string;
+          exited_at: string | null;
+          enter_lat: number | null;
+          enter_lng: number | null;
+          exit_lat: number | null;
+          exit_lng: number | null;
+          pings_inside: number;
+        };
+        Insert: {
+          id?: never;
+          guard_id: string;
+          attendance_id: string;
+          site_id: string;
+          entered_at?: string;
+          exited_at?: string | null;
+          enter_lat?: number | null;
+          enter_lng?: number | null;
+          exit_lat?: number | null;
+          exit_lng?: number | null;
+          pings_inside?: number;
+        };
+        Update: {
+          id?: never;
+          guard_id?: string;
+          attendance_id?: string;
+          site_id?: string;
+          entered_at?: string;
+          exited_at?: string | null;
+          enter_lat?: number | null;
+          enter_lng?: number | null;
+          exit_lat?: number | null;
+          exit_lng?: number | null;
+          pings_inside?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "site_visits_guard_id_fkey";
+            columns: ["guard_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_visits_attendance_id_fkey";
+            columns: ["attendance_id"];
+            isOneToOne: false;
+            referencedRelation: "attendance";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "site_visits_site_id_fkey";
+            columns: ["site_id"];
+            isOneToOne: false;
+            referencedRelation: "sites";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       site_postings: {
         Row: {
           id: string;
