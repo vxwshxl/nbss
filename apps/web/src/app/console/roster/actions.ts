@@ -70,8 +70,8 @@ export async function savePosting(input: {
     .select("id, full_name, role, active")
     .eq("id", input.guardId)
     .maybeSingle();
-  if (!guard || (guard.role !== "guard" && guard.role !== "supervisor") || !guard.active)
-    return { ok: false, error: "Only an active guard, housekeeper or supervisor can be posted." };
+  if (!guard || !["guard", "supervisor", "field_officer", "guard_reliever"].includes(guard.role) || !guard.active)
+    return { ok: false, error: "Only an active guard, housekeeper, supervisor, field officer or guard reliever can be posted." };
 
   let existing: { id: string; site_id: string } | null = null;
   if (dates) {
