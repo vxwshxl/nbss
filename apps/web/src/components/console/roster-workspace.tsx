@@ -191,8 +191,8 @@ function Pick({
   );
 }
 
-export type PostKind = "guard" | "housekeeping" | "supervisor" | "field_officer" | "guard_reliever";
-const KIND_LABEL: Record<PostKind, string> = { guard: "Guard", housekeeping: "Housekeeper", supervisor: "Supervisor", field_officer: "Field Officer", guard_reliever: "Guard Reliever" };
+export type PostKind = "guard" | "housekeeping" | "supervisor";
+const KIND_LABEL: Record<PostKind, string> = { guard: "Guard", housekeeping: "Housekeeper", supervisor: "Supervisor" };
 
 type PostingDraft = {
   /** Whose list the person picker shows. */
@@ -768,7 +768,7 @@ export function RosterWorkspace({
             <PreviewBody>
               {!posting.postingId && !posting.hoursOnly && (
                 <div role="radiogroup" aria-label="Who is posted" className="mb-4 inline-flex rounded-full bg-muted/70 p-1 ring-1 ring-border/60">
-                  {(["guard", "housekeeping", "supervisor", "field_officer", "guard_reliever"] as const).map((k) => {
+                  {(["guard", "housekeeping", "supervisor"] as const).map((k) => {
                     const on = (posting.kind ?? guards.find((g) => g.id === posting.guardId)?.kind ?? "guard") === k;
                     return (
                       <button

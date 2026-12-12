@@ -49,7 +49,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
       .select("id, site_id, guard_id, starts, ends, days, dates, breaks, profiles!site_postings_guard_id_fkey(full_name, employee_code, phone)")
       .eq("active", true),
     // Guards, housekeepers (guards by trade) and supervisors: anyone who can be posted to a site.
-    supabase.from("profiles").select("id, full_name, employee_code, phone, role, trade").in("role", ["guard", "supervisor", "field_officer", "guard_reliever"]).eq("active", true).order("full_name"),
+    supabase.from("profiles").select("id, full_name, employee_code, phone, role, trade").in("role", ["guard", "supervisor"]).eq("active", true).order("full_name"),
     fetchAll(
       supabase
         .from("shifts")
@@ -145,7 +145,7 @@ export default async function RosterPage({ searchParams }: { searchParams: Promi
       name: g.full_name,
       code: g.employee_code,
       phone: g.phone,
-      kind: g.role === "supervisor" ? "supervisor" : g.role === "field_officer" ? "field_officer" : g.role === "guard_reliever" ? "guard_reliever" : g.trade === "housekeeping" ? "housekeeping" : "guard",
+      kind: g.role === "supervisor" ? "supervisor" : g.trade === "housekeeping" ? "housekeeping" : "guard",
       posting: p ? { siteId: p.site_id, starts: p.starts, ends: p.ends, days: p.days, breaks: readBreaks(p.breaks) } : null,
       dated,
     };

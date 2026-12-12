@@ -150,7 +150,7 @@ export async function siteDetail(siteId: string): Promise<SiteDetail | { error: 
     }),
     guards: await (async () => {
       const [{ data: people }, { data: anyPost }] = await Promise.all([
-        supabase.from("profiles").select("id, full_name, employee_code").in("role", ["guard", "supervisor", "field_officer", "guard_reliever"]).eq("active", true).order("full_name"),
+        supabase.from("profiles").select("id, full_name, employee_code").eq("role", "guard").eq("active", true).order("full_name"),
         supabase.from("site_postings").select("guard_id").eq("active", true),
       ]);
       const busy = new Set((anyPost ?? []).map((x) => x.guard_id));
