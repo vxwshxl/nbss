@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import sharp from "sharp";
 
 import { currentSession } from "@/lib/auth";
 import { markFeePaid } from "@/lib/billing/fee";
@@ -80,6 +81,45 @@ export async function saveFeeSettings(input: { perAccountRupees: number; gstPerc
     .from("software_fee_settings")
     .update({ per_guard_paise: paise, gst_percent: gst, updated_at: new Date().toISOString(), updated_by: session.realProfile.id })
     .eq("id", true);
+  revalidatePath("/console/software-fee");
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * Who signs the invoice: name, designation and the signature image. Developers only.
+ * `image`: a data URL just picked (PNG, JPEG or WebP), null to go back to the built-in
+ * signature, undefined to keep the one there is. The server trims it, fits it to 200 px
+ * high and stores a PNG, so whatever is uploaded prints the same size on the invoice.
+ */
+export async function saveFeeSignatory(input: { name: string; title: string; image?: string | null }): Promise<{ ok: boolean; error?: string }> {
+  const session = await currentSession();
+  if (session?.realProfile.role !== "developer" || session.impersonating) return { ok: false, error: "Only a developer can change who signs." };
+  const name = String(input.name ?? "").trim().replace(/\s+/g, " ");
+  const title = String(input.title ?? "").trim().replace(/\s+/g, " ");
+  if (name.length < 2 || name.length > 80) return { ok: false, error: "Enter the signatory's name." };
+  if (title.length < 2 || title.length > 80) return { ok: false, error: "Enter the designation." };
+
+  const patch: { signatory_name: string; signatory_title: string; signature_image?: string | null; updated_at: string; updated_by: string } = {
+    signatory_name: name,
+    signatory_title: title,
+    updated_at: new Date().toISOString(),
+    updated_by: session.realProfile.id,
+  };
+  if (input.image === null) patch.signature_image = null;
+  else if (typeof input.image === "string") {
+    const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(input.image);
+    if (!m) return { ok: false, error: "The signature must be a PNG, JPEG or WebP image." };
+    const raw = Buffer.from(m[2]!, "base64");
+    if (raw.length > 5 * 1024 * 1024) return { ok: false, error: "The signature must be under 5 MB." };
+    try {
+      const png = await sharp(raw).trim({ threshold: 20 }).resize({ height: 200, withoutEnlargement: true }).png({ compressionLevel: 9, palette: true }).toBuffer();
+      patch.signature_image = `data:image/png;base64,${png.toString("base64")}`;
+    } catch {
+      return { ok: false, error: "That image could not be read." };
+    }
+    if (patch.signature_image.length > 400_000) return { ok: false, error: "That signature is too detailed; try a smaller image." };
+  }
+  const { error } = await supabaseAdmin(session.realProfile.id).from("software_fee_settings").update(patch).eq("id", true);
   revalidatePath("/console/software-fee");
   return error ? { ok: false, error: error.message } : { ok: true };
 }

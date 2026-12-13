@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { BadgeCheck, BellRing, Building2, FileText, HardHat, Landmark, Loader2, Lock, MapPin, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
+import { BadgeCheck, BellRing, Building2, FileText, HardHat, ImageUp, Landmark, Loader2, Lock, MapPin, PenLine, Printer, Settings2, ShieldCheck, ShieldPlus, Sparkles, UserCog, Users } from "lucide-react";
 import { toast } from "sonner";
 
-import { feeReminder, saveFeeSettings, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
+import { feeReminder, saveFeeSettings, saveFeeSignatory, setFeeSkipped, startFeePayment, verifyFeePayment } from "@/app/console/software-fee/actions";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -42,6 +42,9 @@ export type FeeSettings = {
   seller_gstin: string | null;
   seller_address: string | null;
   seller_cin?: string | null;
+  signatory_name?: string | null;
+  signatory_title?: string | null;
+  signature_image?: string | null;
   buyer_name: string;
   buyer_gstin: string | null;
   account_billing_from?: string | null;
@@ -326,6 +329,7 @@ export function FeeWorkspace({
       <Accounts accounts={accounts} rate={rate} />
 
       {canEdit && settings && <RateForm settings={settings} />}
+      {canEdit && settings && <SignatoryForm settings={settings} />}
 
       <Dialog open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
         <DialogContent className={INVOICE_DIALOG} onOpenAutoFocus={focusSheet}>
@@ -847,14 +851,14 @@ function Invoice({
           </div>
         </div>
 
-        {/* Signed by the managing director, on the right. */}
+        {/* Signed on the right, by whoever the fee settings name (Console → Software fee). */}
         <div className="flex justify-end">
-          <div className="w-52 text-center">
+          <div className="w-56 text-center">
             {/* eslint-disable-next-line @next/next/no-img-element -- printed as-is; a plain image prints reliably */}
-            <img src="/img/signature-kamal-bodosa.png?v=3" alt="Signature of Dr. K. Bodosa" className="mx-auto h-14 w-auto" />
+            <img src={s.signature_image || DEFAULT_SIGNATURE} alt={`Signature of ${s.signatory_name || DEFAULT_SIGNATORY.name}`} className="mx-auto h-14 w-auto" />
             <div className="mt-1 border-t border-slate-300 pt-1.5">
-              <p className="text-[13px] font-bold text-slate-900">Dr. K. Bodosa</p>
-              <p className="text-[11px] text-slate-600">Managing Director</p>
+              <p className="text-[13px] font-bold text-slate-900">{s.signatory_name || DEFAULT_SIGNATORY.name}</p>
+              <p className="text-[11px] text-slate-600">{s.signatory_title || DEFAULT_SIGNATORY.title}</p>
               <p className="text-[11px] font-semibold tracking-wide text-slate-800">BODOOKHRANG TECH PVT. LTD.</p>
             </div>
           </div>
@@ -882,6 +886,93 @@ function Invoice({
         </div>
       )}
     </div>
+  );
+}
+
+/** The built-in signature and signatory, until a developer sets their own. */
+const DEFAULT_SIGNATURE = "/img/signature-veeshal-bodosa.png?v=1";
+const DEFAULT_SIGNATORY = { name: "Veeshal D. Bodosa", title: "CTO & Product R&D Lead" };
+
+function SignatoryForm({ settings }: { settings: FeeSettings }) {
+  const router = useRouter();
+  const [name, setName] = useState(settings.signatory_name || DEFAULT_SIGNATORY.name);
+  const [title, setTitle] = useState(settings.signatory_title || DEFAULT_SIGNATORY.title);
+  // undefined: keep the stored image; null: back to the built-in one; string: just picked.
+  const [image, setImage] = useState<string | null | undefined>(undefined);
+  const [pending, start] = useTransition();
+  const picker = useRef<HTMLInputElement>(null);
+  const shown = image === undefined ? settings.signature_image || DEFAULT_SIGNATURE : image ?? DEFAULT_SIGNATURE;
+  const custom = image === undefined ? Boolean(settings.signature_image) : image !== null;
+  return (
+    <section className="rounded-2xl border border-violet-200 bg-violet-50/50 p-5">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <PenLine className="size-4 text-violet-600" /> Invoice signatory
+        <span className="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-violet-700">Developer only</span>
+      </h2>
+      <p className="mt-1 text-xs text-muted-foreground">Signs every invoice, past and future, on screen and in print. Upload a signature on a white or clear background; it is trimmed and sized for you.</p>
+      <form
+        className="mt-3 grid gap-4 sm:grid-cols-[1fr_auto]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await saveFeeSignatory({ name, title, image });
+            if (r.ok) {
+              toast.success("Signatory saved.");
+              setImage(undefined);
+              router.refresh();
+            } else toast.error(r.error ?? "Could not save.");
+          });
+        }}
+      >
+        <div className="grid content-start gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="h-10 rounded-xl border border-border bg-card px-3" />
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Designation</span>
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} className="h-10 rounded-xl border border-border bg-card px-3" />
+          </label>
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <input
+              ref={picker}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                if (file.size > 5 * 1024 * 1024) return void toast.error("The signature must be under 5 MB.");
+                const reader = new FileReader();
+                reader.onload = () => setImage(typeof reader.result === "string" ? reader.result : undefined);
+                reader.readAsDataURL(file);
+              }}
+            />
+            <Button type="button" variant="outline" onClick={() => picker.current?.click()}>
+              <ImageUp /> Upload signature
+            </Button>
+            {custom && (
+              <Button type="button" variant="ghost" onClick={() => setImage(null)}>
+                Use the built-in one
+              </Button>
+            )}
+            <Button type="submit" disabled={pending} className="ml-auto">
+              {pending && <Loader2 className="animate-spin" />}
+              Save
+            </Button>
+          </div>
+        </div>
+        <div className="grid w-full place-items-center rounded-xl border border-dashed border-violet-200 bg-white p-3 text-center sm:w-56">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data URL preview */}
+          <img src={shown} alt="Signature preview" className="h-14 w-auto" />
+          <div className="mt-1 w-full border-t border-slate-300 pt-1">
+            <p className="text-[12px] font-bold text-slate-900">{name || "Name"}</p>
+            <p className="text-[10px] text-slate-600">{title || "Designation"}</p>
+          </div>
+        </div>
+      </form>
+    </section>
   );
 }
 

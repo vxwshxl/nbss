@@ -1318,6 +1318,9 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
           seller_cin: string | null;
+          signatory_name: string
+          signatory_title: string
+          signature_image: string | null
           account_billing_from: string;
         };
         Insert: {
@@ -1334,6 +1337,9 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           seller_cin?: string | null;
+          signatory_name?: string
+          signatory_title?: string
+          signature_image?: string | null
           account_billing_from?: string;
         };
         Update: {
@@ -1350,6 +1356,9 @@ export type Database = {
           updated_at?: string;
           updated_by?: string | null;
           seller_cin?: string | null;
+          signatory_name?: string
+          signatory_title?: string
+          signature_image?: string | null
           account_billing_from?: string;
         };
         Relationships: [];
