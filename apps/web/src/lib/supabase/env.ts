@@ -62,4 +62,6 @@ export function serverSupabaseUrl(): string {
  * host it is given, so a server client on the internal URL would otherwise look for a
  * different cookie than the browser wrote and find nobody signed in.
  */
-export const AUTH_COOKIE_NAME = `sb-${new URL(SUPABASE_URL).hostname.split(".")[0]}-auth-token`;
+// Pinned (2026-12-14): the site moved from supabase.nbsskokrajhar.com to sservices.okhrang.com,
+// and a name taken from the new host would have signed everyone out. Keep it as it was.
+export const AUTH_COOKIE_NAME = "sb-supabase-auth-token";

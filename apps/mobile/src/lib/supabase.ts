@@ -47,6 +47,10 @@ function withTimeout(input: RequestInfo | URL, init: RequestInit): Promise<Respo
 export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: secureStorage,
+    // Pinned: the key Supabase took from the old address (supabase.nbsskokrajhar.com). The
+    // app now talks to sservices.okhrang.com, and a key from the new host would have signed
+    // every phone out on update.
+    storageKey: "sb-supabase-auth-token",
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,

@@ -59,7 +59,7 @@ export async function middleware(request: NextRequest, event: NextFetchEvent) {
     process.env.SUPABASE_INTERNAL_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      cookieOptions: { name: `sb-${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}-auth-token`, maxAge: SESSION_MAX_AGE, sameSite: "lax", path: "/" },
+      cookieOptions: { name: "sb-supabase-auth-token", maxAge: SESSION_MAX_AGE, sameSite: "lax", path: "/" },
       cookies: {
         getAll() {
           return request.cookies.getAll();
