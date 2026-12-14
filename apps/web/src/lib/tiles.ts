@@ -12,7 +12,7 @@ import { getObject, putObject } from "@/lib/r2";
 const UPSTREAM = "https://tile.openstreetmap.org";
 
 export async function getTile(zoom: number, col: number, row: number): Promise<{ bytes: Uint8Array; cache: "hit" | "miss" } | null> {
-  const key = `tiles/osm/${zoom}/${col}/${row}.png`;
+  const key = `platform/tiles/osm/${zoom}/${col}/${row}.png`;
   const hit = await getObject(key).catch(() => null);
   if (hit?.Body) return { bytes: await hit.Body.transformToByteArray(), cache: "hit" };
 

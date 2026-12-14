@@ -61,7 +61,8 @@ function photoKey(p: { id: string; full_name: string; phone: string | null; emai
     .toLocaleString("sv-SE", { timeZone: "Asia/Kolkata", hour12: false })
     .replace(/\D/g, "")
     .replace(/^(\d{8})(\d{6})$/, "$1-$2");
-  return `profiles/${who}-${reach}-${at}.webp`;
+  // NBSS's folder in the shared SecurityERP bucket.
+  return `nbss/profiles/${who}-${reach}-${at}.webp`;
 }
 
 export async function POST(req: Request) {
